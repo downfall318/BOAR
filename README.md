@@ -1,6 +1,6 @@
 # BOAR · Bank Of Automated Resonators
 
-**0.4.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**0.5.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
 
 ## First sound
 
@@ -12,15 +12,27 @@
 
 ## Analyze a recording
 
-Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the instance if the file list needs refreshing. Select **Source WAV**, then **Action → Analyze selected WAV**. Let REAPER process audio until the display reads Sample. The action returns to Idle automatically. File reading is synchronous, so import between takes. Analysis advances one frame per audio block.
+Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the instance if the file list needs refreshing. Select **Source WAV**, then **Action → Analyze A**. Let REAPER process audio until the display shows A. The action returns to Idle automatically. File reading is synchronous, so import between takes. Analysis advances one frame per audio block.
 
-Successful import replaces the previous map and resets mode edits. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore demo** replaces the map. **Clear ringing** clears filter memory.
+Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map. **Clear ringing** clears filter memory.
 
-BOAR analyzes the first 20.48 seconds, capped at seven million interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 16 peaks and matches nearby frequencies between frames. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+BOAR analyzes the first 20.48 seconds, capped at seven million interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 16 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+
+## Morph between two sounds
+
+Try a sustained chord through a bell and a bowed string. Set **Action → Analyze A** on the bell. After it finishes, select the string WAV and choose **Analyze B**. You can also leave the built-in demo on A and load only B.
+
+1. Set **Morph A to B** to 0%, then slowly automate it to 100%. Each matched pair moves in pitch along a logarithmic scale. Halfway between 110 and 440 Hz is 220 Hz. Strengths blend linearly before bank normalization. A mode present on only one side fades at its own pitch.
+2. **Follow A** samples both maps at the same percentage, even with different durations. A sets the traversal time. Try **Independent** and set B to a fixed position while A moves, or automate B position separately.
+3. The top row selects an A slot. The bottom B row shows its partner. Click a different B number to swap the two assignments. Solo the A slot while choosing a partner by ear. **Reset pairing** restores numerical order.
+4. Drag the percentage bar beside **Follow** to pin the selected pair to a specific morph amount. Click **Follow** to return that pair to global automation. Try keeping the bass on A while the upper modes move toward B.
+5. **Edit A** and **Edit B** select the source for Map, Pitch, Gain and Q. Each map keeps its own curves. The five controls above the graph affect the pair together. Reset clears those controls, the local morph override and the selected side's curves. **Remove B** returns to A alone.
+
+Both maps are saved in the project. Loading a 0.4 state starts with B empty. Save a separate copy before upgrading if you need to return to 0.4.
 
 ## Edit the sound
 
-- **Map** shows original frequency tracks on a log scale. Click a line or one of the 16 numbered slots. The orange line follows the selected slot.
+- **Map** shows original frequency tracks on a log scale. Click a line or one of the 16 numbered slots. The orange line follows the selected slot on the displayed source.
 - Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
 - **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
 - **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
@@ -44,4 +56,4 @@ python3 tests/fixture.py && ./smoke
 python3 tests/fixture.py sweep && ./smoke sweep
 ```
 
-The fixtures cover a 48 kHz mono tone and a 44.1 kHz stereo sweep. Checks include movement, hold, project sync, the default sequence, analysis, state recall, dry routing and finite output.
+The fixtures cover a 48 kHz mono tone and a 44.1 kHz stereo sweep. Checks include movement, hold, project sync, the default sequence, analysis, both morph endpoints, the logarithmic midpoint, two-map state recall, dry routing and finite output.
