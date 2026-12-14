@@ -115,6 +115,11 @@ int main(int argc,char** argv){
  send(0x80,72,0);send(0xe0,127,127,255);run(1);assert(var("midiShift")==12);
  send(0xb0,1,64);run(2);assert(fabs(var("cursor")-64./127)<.001);
  send(0xb0,123,0);run(2);assert(var("midiShift")==0&&var("cursor")==0);
+ state=ysfx_save_state(f);assert(state);
+ send(0x90,72,100);set(2,1);run(2);
+ assert(var("busy")==1&&var("midiShift")==12);
+ assert(ysfx_load_state(f,state));ysfx_state_free(state);run(2);
+ assert(var("busy")==0&&var("midiShift")==0&&var("frames")==401);
  set(51,0);set(56,50);set(4,50);send(0xe0,0,0);run(1);
  assert(var("cursor")==0&&var("midiShift")==0);
  send(0xe0,127,127);run(1);assert(var("cursor")==1);
