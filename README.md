@@ -1,6 +1,12 @@
 # BOAR · Bank Of Automated Resonators
 
-**0.8.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**1.0.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+
+## Install or upgrade
+
+Use [BOAR.jsfx](BOAR.jsfx) alone. Choose **Download raw file** on GitHub. In REAPER open **Options → Show REAPER resource path in explorer/finder** and put the file under **Effects**. For WAV import add **Data/BOAR** under the same resource root. Refresh the FX browser or restart REAPER. No Python installation is needed for playback or analysis.
+
+Upgrading from 0.8? Back up your existing file and project, close REAPER, then replace the effect at its existing path. The slider numbers and saved-map layout are unchanged. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
 
 ## Try a moving sound without WAVs
 
@@ -10,17 +16,15 @@ Choose **Controls → Morph**. Set Morph motion to **Sine**, period to **35 seco
 
 ## First sound
 
-1. Download [BOAR.jsfx](BOAR.jsfx) using GitHub's **Download raw file** button.
-2. In REAPER choose **Options → Show REAPER resource path in explorer/finder**. Copy the file into **Effects**. Create **Data/BOAR** under the same resource root for WAVs. Restart REAPER or refresh the FX browser.
-3. The **Controls** menu at the bottom of the sliders switches between Play and import, Resonators, Morph, Levels and transitions, Input response, MIDI performance, or All. Source and Action stay visible. Switching pages leaves processing and automation active. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
-4. Try **Manual position** and sweep Position. Switch to **Free ping-pong**, Rate 0.04, Sharpness 140, Time dispersion 18%, Drift 6 cents. Try **Hold** while changing synth notes. Hold stops traversal while the filters continue receiving audio. Set Drift to zero for fixed frequencies.
-5. Keep Wet at 100% to hear the bank alone. A sine wave may miss most of the modes. Add a little noise or brighten the synth. Narrow resonances can get loud when a harmonic lines up. Wet soft clipping starts enabled and applies only to the wet signal.
+1. The **Controls** menu at the bottom of the sliders switches between Play and import, Resonators, Morph, Levels and transitions, Input response, MIDI performance, or All. Source and Action stay visible. Switching pages leaves processing and automation active. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
+2. Try **Manual position** and sweep Position. Switch to **Free ping-pong**, Rate 0.04, Sharpness 140, Time dispersion 18%, Drift 6 cents. Try **Hold** while changing synth notes. Hold stops traversal while the filters continue receiving audio. Set Drift to zero for fixed frequencies.
+3. Keep Wet at 100% to hear the bank alone. A sine wave may miss most of the modes. Add a little noise or brighten the synth. Narrow resonances can get loud when a harmonic lines up. Wet soft clipping starts enabled and applies only to the wet signal.
 
 ## Analyze a recording
 
 Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the instance if the file list needs refreshing. Select **Source WAV**, then **Action → Analyze A**. Let REAPER process audio until the display shows A. The action returns to Idle automatically. File reading is synchronous, so import between takes. Analysis advances one frame per audio block.
 
-Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map. **Clear ringing** clears filter memory.
+Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map.
 
 BOAR analyzes the first 20.48 seconds, capped at seven million interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 16 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
 
@@ -90,7 +94,7 @@ For repeatable movements, click **Sequence**, draw a position curve and enable *
 
 ## Verification
 
-Tested with the ysfx host at 48 kHz. Native REAPER window layout, mouse handling, preset recall and real-time performance still need in-host validation. The editor is designed for at least 680 pixels of width. Resize the FX window to expose the graph below the sliders.
+Tested in ysfx. The output test measures pitch, decay, channel separation and clearing at 44.1, 48 and 96 kHz. The full smoke suite runs at 48 kHz. Native REAPER window layout, mouse handling, preset recall and real-time performance still need in-host validation. The editor is designed for at least 680 pixels of width. Resize the FX window to expose the graph below the sliders.
 
 To run the smoke tests in a fresh checkout with a built ysfx static library, set YSFX to its source directory. Use a disposable working directory because the fixture generator writes Data/BOAR/test.wav.
 
@@ -98,6 +102,8 @@ To run the smoke tests in a fresh checkout with a built ysfx static library, set
 g++ -I"$YSFX/include" tests/smoke.cpp "$YSFX/build/libysfx.a" -lpthread -o smoke
 python3 tests/fixture.py && ./smoke
 python3 tests/fixture.py sweep && ./smoke sweep
+g++ -I"$YSFX/include" tests/audio.cpp "$YSFX/build/libysfx.a" -lpthread -o audio
+./audio
 ```
 
 Additional checks cover page visibility, built-in chimes, motion phase, freeze, crossfade completion and short blocks. The fixtures cover a 48 kHz mono tone and a 44.1 kHz stereo sweep. Checks include movement, hold, project sync, the default sequence, analysis, both morph endpoints, the logarithmic midpoint, two-map state recall, dry routing and finite output.
