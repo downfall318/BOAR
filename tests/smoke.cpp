@@ -40,6 +40,21 @@ int main(int argc,char** argv){
  set(2,2);run(2);assert(var("frames")==401);
  assert(ysfx_load_state(f,state));run(3);assert(var("frames")==50);
  ysfx_state_free(state);
+ // A is the demo. B uses an independent position inside the fixture.
+ set(2,2);set(4,0);run(12);
+ double low=var("firsthz");assert(fabs(low-110)<1);
+ set(29,1);set(30,50);set(2,4);run(100);
+ assert(var("bframes")==50 && var("frames")==401);
+ set(28,100);run(10);double high=var("firsthz");
+ assert(fabs(high-(argc>1?550:440))<2);
+ set(28,50);run(10);
+ printf("morph %.2f -> %.2f -> %.2f Hz\n",low,var("firsthz"),high);
+ assert(fabs(var("firsthz")-sqrt(low*high))<.1);
+ state=ysfx_save_state(f);assert(state);
+ set(2,5);run(12);assert(var("bframes")==0);
+ assert(ysfx_load_state(f,state));run(15);
+ assert(var("bframes")==50 && fabs(var("firsthz")-sqrt(low*high))<.2);
+ ysfx_state_free(state);
  set(21,0);run(1);assert(fabs(a[1]-.01*sin(.17))<1e-7);
  set(21,100);set(22,1);set(12,1200);set(10,12);set(25,1);
  assert(run(100)>0);
