@@ -81,6 +81,25 @@ int main(int argc,char** argv){
    ysfx_process_float(f,io,io,2,2,count);
    for(int i=0;i<count;i++)assert(std::isfinite(a[i]) && std::isfinite(b[i]));
  }
+ // A right-channel-only input at -20 dBFS sits halfway from -40 to 0.
+ set(37,5);set(38,1);set(39,-40);set(40,40);set(41,1);set(42,5);
+ set(43,100);set(44,100);set(28,0);set(4,0);
+ auto feed=[&](float level,int blocks){
+   while(blocks--){
+     for(int j=0;j<256;j++){a[j]=0;b[j]=level;}
+     ysfx_process_float(f,io,io,2,2,256);
+   }
+ };
+ feed(.1f,6);assert(visible(46)&&fabs(var("cursor")-.5)<.001);
+ set(43,0);feed(.1f,8);assert(fabs(var("firsthz")-sqrt(low*high))<.2);
+ set(6,1);feed(0,12);assert(fabs(var("response")-.5)<.001);
+ set(6,0);feed(0,2);assert(var("response")==0);
+ set(44,0);set(45,-12);feed(1,10);assert(fabs(var("firsthz")-55)<.2);
+ state=ysfx_save_state(f);assert(state);
+ set(38,0);feed(1,10);assert(fabs(var("firsthz")-110)<.2);
+ assert(ysfx_load_state(f,state));ysfx_state_free(state);
+ feed(1,10);assert(fabs(var("firsthz")-55)<.2);
+ set(38,0);
  set(21,0);run(1);assert(fabs(a[1]-.01*sin(.17))<1e-7);
  set(21,100);set(22,1);set(12,1200);set(10,12);set(25,1);
  assert(run(100)>0);
