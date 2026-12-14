@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v0.6.0 | MIT | downfall318/BOAR
+// v0.7.0 | MIT | downfall318/BOAR
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
 slider2:0<0,6,1{Idle,Analyze A,Restore A demo,Clear ringing,Analyze B,Remove B,Load B chimes}>Action
@@ -38,7 +38,16 @@ slider33:100<0,100,0.1>Motion depth (%)
 slider34:0<0,100,0.1>Mode phase spread (%)
 slider35:0<0,1,1{Free,Project}>Morph clock
 slider36:150<5,3000,1>Crossfade (ms)
-slider37:0<0,4,1{Play and import,Resonators,Morph,Levels and transitions,All}>Controls
+slider37:0<0,5,1{Play and import,Resonators,Morph,Levels and transitions,All,Input response}>Controls
+slider38:0<0,1,1{Off,On}>Input follower
+slider39:-54<-96,-6,1>Floor (dBFS)
+slider40:42<1,96,1>Range above floor (dB)
+slider41:30<0.1,2000,0.1>Attack (ms)
+slider42:500<1,8000,1>Release (ms)
+slider43:0<-100,100,0.1>Position response (%)
+slider44:0<-100,100,0.1>Morph response (%)
+slider45:0<-36,36,0.01>Pitch response (st)
+slider46:0<-5,5,0.01>Q response (octaves)
 @init
 ext_noinit=1;
 function clamp(x,l,h)(min(h,max(l,x)));
@@ -205,6 +214,16 @@ motionVersion==1 ? (
 ) : (resetcurve(); motionTime=0;);
 
 @slider
+showPage=slider37==5 || slider37==4;
+slider_show(slider38,showPage);
+slider_show(slider39,showPage);
+slider_show(slider40,showPage);
+slider_show(slider41,showPage);
+slider_show(slider42,showPage);
+slider_show(slider43,showPage);
+slider_show(slider44,showPage);
+slider_show(slider45,showPage);
+slider_show(slider46,showPage);
 // Keep source, action and page selection visible on every page.
 showPage=slider37==0 || slider37==4;
 slider_show(slider3,showPage);
@@ -253,6 +272,8 @@ slider2!=0 ? (slider2=0; sliderchange(slider2););
 
 @block
 blockoff=0;
+attackCoef=1-exp(-1000/(srate*slider41));
+releaseCoef=1-exp(-1000/(srate*slider42));
 busy ? analyze();
 step=0;
 playing=play_state==1 || play_state==5;
@@ -289,6 +310,11 @@ function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
     slider3==1 && !slider26 ? clamp(u,0,1) :
     slider3==3 && !slider26 ? 1-abs(2*wrap(u*0.5)-1) : wrap(u);
   );
+// Stereo-linked peak follower before drive, noise and wet processing.
+slider38 ? (
+  detector=max(abs(spl0),abs(spl1));
+  envelope+=(detector-envelope)*(detector>envelope ? attackCoef : releaseCoef);
+) : (envelope=0; response=0;);
 // Update coefficient targets every 32 samples. Keep rotating state at audio rate.
 step<=0 ? (
   step=min(32,samplesblock-blockoff);
@@ -306,7 +332,8 @@ step<=0 ? (
     held=clockpos;
   );
   !slider26 && slider3==1 ? held=0;
-  base=slider4*0.01;
+  slider38 && !slider6 ? response=clamp((20*log10(max(envelope,0.000000001))-slider39)/slider40,0,1);
+  base=(slider4+slider43*response)*0.01;
   cursor=lo+span*scan(base+held);
   alpha=1-exp(-1000*step/(srate*slider15));
   norm=0; i=0;
@@ -321,6 +348,7 @@ step<=0 ? (
     blend=slider28*0.01;
     mt=motionTime+slider34*0.01*wrap(i*0.618033989);
     slider31 && bframes ? blend+=(motion(mt)-blend)*slider33*0.01;
+    blend=clamp(blend+response*slider44*0.01,0,1);
     c[7]>0 ? blend=(c[7]-1)*0.01;
     c[10]=blend; c[11]=wrap(mt);
     bframes && blend>0 ? (
@@ -340,10 +368,10 @@ step<=0 ? (
     muted ? (amp=0; v[26]=0; v[40]=0;);
     hz>0 ? (
       drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
-      hz=440*(hz/440)^slider11*2^((slider10+c[4]+pitchEdit+drift)/12);
+      hz=440*(hz/440)^slider11*2^((slider10+response*slider45+c[4]+pitchEdit+drift)/12);
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
-      qq=clamp(slider12*c[3]*2^qEdit,1,4000);
+      qq=clamp(slider12*c[3]*2^(qEdit+response*slider46),1,4000);
       // One retiring voice per mode on large jumps.
       !muted && slider22 && v[40]<=0 && v[8]>0 && abs(log(hz/v[8]))>0.1 && v[6]>0.00001 ? (
         memcpy(v+20,v,16); memset(v,0,16);
@@ -427,7 +455,7 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.6");
+ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.7");
 !bframes ? editB=0;
 button(480,4,65,"Edit A",!editB) ? editB=0;
 bframes ? (
@@ -443,6 +471,10 @@ busy ? sprintf(#info,"Analyzing %d / %d",row,count);
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No usable peaks - previous map retained");
 label(125,8,#info);
+slider38 ? (
+  ink(0.14,0.19,0.24);gfx_rect(10,28,gfx_w-20,3);
+  ink(1,0.68,0.29);gfx_rect(10,28,(gfx_w-20)*response,3);
+);
 gx=(gfx_w-20)/16;
 gi=0; loop(16,
   sprintf(#num,"%02d",gi+1);
