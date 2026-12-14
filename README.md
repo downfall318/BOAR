@@ -1,12 +1,18 @@
 # BOAR · Bank Of Automated Resonators
 
-**0.5.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**0.6.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+
+## Try a moving sound without WAVs
+
+After installation, leave the demo on A. Choose **Action → Load B chimes**. This replaces B with a synthetic six-second inharmonic map. Play a bright, sustained synth through BOAR, or raise Noise exciter to −36 dB under **Controls → Levels and transitions**.
+
+Choose **Controls → Morph**. Set Morph motion to **Sine**, period to **35 seconds**, depth to **100%** and Mode phase spread to **65%**. Each pair now moves between the two maps at a different point in the cycle. Try **Wander** for a less regular sound. The bright graph line under **Morph** is the editable Drawn path. The B percentage above the editor reports the selected pair's current blend.
 
 ## First sound
 
 1. Download [BOAR.jsfx](BOAR.jsfx) using GitHub's **Download raw file** button.
 2. In REAPER choose **Options → Show REAPER resource path in explorer/finder**. Copy the file into **Effects**. Create **Data/BOAR** under the same resource root for WAVs. Restart REAPER or refresh the FX browser.
-3. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
+3. The **Controls** menu at the bottom of the sliders switches between Play and import, Resonators, Morph, Levels and transitions, or All. Source and Action stay visible. Switching pages leaves processing and automation active. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
 4. Try **Manual position** and sweep Position. Switch to **Free ping-pong**, Rate 0.04, Sharpness 140, Time dispersion 18%, Drift 6 cents. Try **Hold** while changing synth notes. Hold stops traversal while the filters continue receiving audio. Set Drift to zero for fixed frequencies.
 5. Keep Wet at 100% to hear the bank alone. A sine wave may miss most of the modes. Add a little noise or brighten the synth. Narrow resonances can get loud when a harmonic lines up. Wet soft clipping starts enabled and applies only to the wet signal.
 
@@ -28,7 +34,22 @@ Try a sustained chord through a bell and a bowed string. Set **Action → Analyz
 4. Drag the percentage bar beside **Follow** to pin the selected pair to a specific morph amount. Click **Follow** to return that pair to global automation. Try keeping the bass on A while the upper modes move toward B.
 5. **Edit A** and **Edit B** select the source for Map, Pitch, Gain and Q. Each map keeps its own curves. The five controls above the graph affect the pair together. Reset clears those controls, the local morph override and the selected side's curves. **Remove B** returns to A alone.
 
-Both maps are saved in the project. Loading a 0.4 state starts with B empty. Save a separate copy before upgrading if you need to return to 0.4.
+Both maps are saved in the project. Loading a 0.4 state starts with B empty. The new motion lane defaults to a triangle on older states. Save a separate copy before upgrading if you need to return to 0.4.
+
+## Animate the morph
+
+Both maps must be loaded. Under **Controls → Morph**, choose a motion source.
+
+| Motion | Behavior |
+| --- | --- |
+| Off | Use the Morph A to B slider directly. |
+| Sine | Move from A to B and back once per period. |
+| Wander | Move smoothly between deterministic random targets. The period sets the time between targets. |
+| Drawn | Click the Morph tab and draw one cycle. Bottom is A and top is B. Right-click restores a triangle. Match the ends for a smooth loop. |
+
+**Motion depth** blends from the manual slider value at 0% to the full motion at 100%. A pinned pair ignores motion until you click Follow. **Mode phase spread** offsets each pair's clock. This is independent of Time dispersion, which changes where each pair reads its sample.
+
+**Free** runs while BOAR processes audio. **Project** follows project seconds relative to Project anchor, including after seeking. Freeze holds automatic morph phase as well as map traversal. Releasing it in Project mode rejoins the current project time. The position Sequence and Morph curve have separate periods. Try 16 and 37 seconds for slowly changing combinations.
 
 ## Edit the sound
 
@@ -36,6 +57,7 @@ Both maps are saved in the project. Loading a 0.4 state starts with B empty. Sav
 - Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
 - **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
 - **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
+- **Crossfade** under Large jumps feeds the outgoing and incoming filters from the live exciter and fades between them over 5–3000 ms. Further jumps during the fade retarget the incoming filter. One extra voice per mode bounds CPU use. Try 250 ms for abrupt map changes.
 - **Leave ringing tails** lets the previous filter decay on frequency jumps above roughly 1.7 semitones. Each slot keeps one outgoing voice. A later jump can replace it. Glide smooths the active frequency and Q.
 
 ## Arrange movement
@@ -56,4 +78,4 @@ python3 tests/fixture.py && ./smoke
 python3 tests/fixture.py sweep && ./smoke sweep
 ```
 
-The fixtures cover a 48 kHz mono tone and a 44.1 kHz stereo sweep. Checks include movement, hold, project sync, the default sequence, analysis, both morph endpoints, the logarithmic midpoint, two-map state recall, dry routing and finite output.
+Additional checks cover page visibility, built-in chimes, motion phase, freeze, crossfade completion and short blocks. The fixtures cover a 48 kHz mono tone and a 44.1 kHz stereo sweep. Checks include movement, hold, project sync, the default sequence, analysis, both morph endpoints, the logarithmic midpoint, two-map state recall, dry routing and finite output.
