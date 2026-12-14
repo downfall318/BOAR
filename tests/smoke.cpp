@@ -1,5 +1,6 @@
 #include <ysfx.h>
 #include <cstdio>
+#include <initializer_list>
 #include <cmath>
 #include <cassert>
 int main(int argc,char** argv){
@@ -19,6 +20,10 @@ int main(int argc,char** argv){
  auto var=[&](const char*s){return *ysfx_find_var(f,s);};
  auto set=[&](int i,double x){ysfx_slider_set_value(f,i-1,x);};
  assert(run(100)>0);
+ auto visible=[&](int i){return (ysfx_get_slider_visibility(f)>>(i-1))&1;};
+ assert(visible(3)&&visible(37)&&!visible(31));
+ set(37,2);run(1);assert(visible(31)&&!visible(3)&&visible(1));
+ set(37,4);run(1);assert(visible(3)&&visible(31)&&visible(36));
  set(3,1);set(4,50);run(2);assert(fabs(var("cursor")-.5)<.001);
  set(3,0);set(5,-1);run(2);double start=var("cursor");run(32);
  assert(var("cursor")<start);
@@ -43,6 +48,8 @@ int main(int argc,char** argv){
  // A is the demo. B uses an independent position inside the fixture.
  set(2,2);set(4,0);run(12);
  double low=var("firsthz");assert(fabs(low-110)<1);
+ set(2,6);set(28,100);run(15);
+ assert(var("bframes")==301 && fabs(var("firsthz")-165*exp(.025))<.3);
  set(29,1);set(30,50);set(2,4);run(100);
  assert(var("bframes")==50 && var("frames")==401);
  set(28,100);run(10);double high=var("firsthz");
@@ -55,6 +62,25 @@ int main(int argc,char** argv){
  assert(ysfx_load_state(f,state));run(15);
  assert(var("bframes")==50 && fabs(var("firsthz")-sqrt(low*high))<.2);
  ysfx_state_free(state);
+ // Project motion: use a stationary transport to check exact phase.
+ auto seek=[&](double pos){t.playback_state=0;t.time_position=pos;ysfx_set_time_info(f,&t);run(10);};
+ set(35,1);set(32,8);set(31,1);seek(0);
+ assert(fabs(var("firsthz")-low)<.2);
+ seek(4);assert(fabs(var("firsthz")-high)<.2);
+ set(6,1);seek(0);assert(fabs(var("firsthz")-high)<.2);
+ set(6,0);set(31,3);seek(2);assert(fabs(var("firsthz")-sqrt(high*low))<.2);
+ set(31,2);seek(-3);double wander=var("firsthz");seek(6);seek(-3);
+ assert(fabs(wander-var("firsthz"))<.2 && wander>=low && wander<=high);
+ set(33,0);seek(0);assert(fabs(var("firsthz")-sqrt(high*low))<.2);
+ set(31,0);set(33,100);set(35,0);
+ set(22,2);set(36,40);set(28,100);run(1);
+ assert(var("fadeleft")>0 && var("fadeleft")<1);run(10);
+ assert(var("fadeleft")==0);
+ set(28,50);set(22,0);run(15);
+ for(int count:{1,7,31,33,65,127,255}){
+   ysfx_process_float(f,io,io,2,2,count);
+   for(int i=0;i<count;i++)assert(std::isfinite(a[i]) && std::isfinite(b[i]));
+ }
  set(21,0);run(1);assert(fabs(a[1]-.01*sin(.17))<1e-7);
  set(21,100);set(22,1);set(12,1200);set(10,12);set(25,1);
  assert(run(100)>0);
