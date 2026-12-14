@@ -1,6 +1,6 @@
 # BOAR · Bank Of Automated Resonators
 
-**0.7.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**0.8.0 preview for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
 
 ## Try a moving sound without WAVs
 
@@ -12,7 +12,7 @@ Choose **Controls → Morph**. Set Morph motion to **Sine**, period to **35 seco
 
 1. Download [BOAR.jsfx](BOAR.jsfx) using GitHub's **Download raw file** button.
 2. In REAPER choose **Options → Show REAPER resource path in explorer/finder**. Copy the file into **Effects**. Create **Data/BOAR** under the same resource root for WAVs. Restart REAPER or refresh the FX browser.
-3. The **Controls** menu at the bottom of the sliders switches between Play and import, Resonators, Morph, Levels and transitions, Input response, or All. Source and Action stay visible. Switching pages leaves processing and automation active. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
+3. The **Controls** menu at the bottom of the sliders switches between Play and import, Resonators, Morph, Levels and transitions, Input response, MIDI performance, or All. Source and Action stay visible. Switching pages leaves processing and automation active. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
 4. Try **Manual position** and sweep Position. Switch to **Free ping-pong**, Rate 0.04, Sharpness 140, Time dispersion 18%, Drift 6 cents. Try **Hold** while changing synth notes. Hold stops traversal while the filters continue receiving audio. Set Drift to zero for fixed frequencies.
 5. Keep Wet at 100% to hear the bank alone. A sine wave may miss most of the modes. Add a little noise or brighten the synth. Narrow resonances can get loud when a harmonic lines up. Wet soft clipping starts enabled and applies only to the wet signal.
 
@@ -23,6 +23,17 @@ Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the i
 Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map. **Clear ringing** clears filter memory.
 
 BOAR analyzes the first 20.48 seconds, capped at seven million interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 16 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+
+## Perform with MIDI
+
+Select **Controls → MIDI performance**, enable MIDI control and choose a channel. BOAR needs the synth audio and the original MIDI. If your instrument consumes MIDI, put the MIDI item on a separate track and send MIDI to both the instrument and BOAR tracks. Send the instrument audio to BOAR with MIDI disabled on that audio send to avoid duplicates. Disable the instrument track’s master send for wet-only monitoring.
+
+- **Scrub a recorded gesture** with Transport set to Manual position, Position 50%, Pitch wheel range 0 and Wheel to position +50%. The wheel now covers the entire loop region. Center returns to its midpoint.
+- **Follow a melody** with Note tracking 100%. Reference note 60 leaves the bank unchanged. Note 72 moves it up an octave. This is relative transposition of the entire bank. The most recent held note wins, releasing it restores the previous held note, and releasing all notes removes note tracking. Pitch bend remains active independently. Match the range to the incoming performance, for example 24 semitones for a ±24 Vocal Expression export.
+- **Blend maps** with Morph A to B at zero, Morph motion Off, Controller number 1 and CC to morph +100%. CC11 works too. CC can also shift position and multiply Q by powers of two. Wheel to morph is bipolar. Pinned pairs retain their overrides.
+- Motion, input response and MIDI offsets add together. Manual position and morph clamp at their limits. Loop positions wrap. Hold pauses automatic traversal while live MIDI still responds.
+
+MIDI control defaults to Off. BOAR forwards MIDI with its original timing. Changes take effect at event offsets with the usual glide and gain smoothing. CC120 and CC123 clear held notes and controller offsets. CC121 resets wheel and CC offsets. Sustain pedal messages pass through without latching notes in BOAR. More than 4096 matching note, CC or bend events in a single block resets control state for that block.
 
 ## Play the resonances with synth dynamics
 
