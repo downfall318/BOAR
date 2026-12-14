@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v0.7.0 | MIT | downfall318/BOAR
+// v0.8.0 | MIT | downfall318/BOAR
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
 slider2:0<0,6,1{Idle,Analyze A,Restore A demo,Clear ringing,Analyze B,Remove B,Load B chimes}>Action
@@ -38,7 +38,7 @@ slider33:100<0,100,0.1>Motion depth (%)
 slider34:0<0,100,0.1>Mode phase spread (%)
 slider35:0<0,1,1{Free,Project}>Morph clock
 slider36:150<5,3000,1>Crossfade (ms)
-slider37:0<0,5,1{Play and import,Resonators,Morph,Levels and transitions,All,Input response}>Controls
+slider37:0<0,6,1{Play and import,Resonators,Morph,Levels and transitions,All,Input response,MIDI performance}>Controls
 slider38:0<0,1,1{Off,On}>Input follower
 slider39:-54<-96,-6,1>Floor (dBFS)
 slider40:42<1,96,1>Range above floor (dB)
@@ -48,7 +48,40 @@ slider43:0<-100,100,0.1>Position response (%)
 slider44:0<-100,100,0.1>Morph response (%)
 slider45:0<-36,36,0.01>Pitch response (st)
 slider46:0<-5,5,0.01>Q response (octaves)
+slider47:0<0,1,1{Off,On}>MIDI control
+slider48:1<1,16,1>MIDI channel
+slider49:60<0,127,1>Reference note
+slider50:0<-100,100,1>Note tracking (%)
+slider51:2<0,48,0.1>Pitch wheel range (st)
+slider52:1<0,119,1>Controller number
+slider53:0<-100,100,0.1>CC to position (%)
+slider54:0<-100,100,0.1>CC to morph (%)
+slider55:0<-5,5,0.01>CC to Q (octaves)
+slider56:0<-100,100,0.1>Wheel to position (%)
+slider57:0<-100,100,0.1>Wheel to morph (%)
 @init
+keys=7000; events=32768;
+function panic()(
+  memset(keys,0,128); lastKey=-1; serial=0; wheel=ccval=0;
+);
+panic();
+function perform(kind,key,val) local(j,newest,n)(
+  kind==144 && val>0 ? (
+    serial+=1; keys[key]=serial; lastKey=key;
+  ) : kind==128 || kind==144 ? (
+    keys[key]=0;
+    lastKey==key ? (
+      lastKey=-1; j=0; newest=0;
+      loop(128,keys[j]>newest ? (newest=keys[j]; lastKey=j;); j+=1;);
+    );
+  ) : kind==224 ? (
+    n=key+128*val-8192; wheel=n/(n<0 ? 8192 : 8191);
+  ) : kind==176 ? (
+    key==120 || key==123 ? panic() :
+    key==121 ? (wheel=ccval=0;) :
+    key==slider52 ? ccval=val/127;
+  );
+);
 ext_noinit=1;
 function clamp(x,l,h)(min(h,max(l,x)));
 function wrap(x)(x-floor(x));
@@ -214,6 +247,18 @@ motionVersion==1 ? (
 ) : (resetcurve(); motionTime=0;);
 
 @slider
+showPage=slider37==6 || slider37==4;
+slider_show(slider47,showPage);
+slider_show(slider48,showPage);
+slider_show(slider49,showPage);
+slider_show(slider50,showPage);
+slider_show(slider51,showPage);
+slider_show(slider52,showPage);
+slider_show(slider53,showPage);
+slider_show(slider54,showPage);
+slider_show(slider55,showPage);
+slider_show(slider56,showPage);
+slider_show(slider57,showPage);
 showPage=slider37==5 || slider37==4;
 slider_show(slider38,showPage);
 slider_show(slider39,showPage);
@@ -278,7 +323,24 @@ busy ? analyze();
 step=0;
 playing=play_state==1 || play_state==5;
 playing && !wasplaying ? clockpos=0;
+(wasplaying && !playing) || prevEnable!=slider47 || prevChannel!=slider48 ? panic();
+prevCC!=slider52 ? ccval=0;
+prevCC=slider52; prevEnable=slider47; prevChannel=slider48;
 wasplaying=playing;
+// Relay every message immediately. Queue only performance controls.
+readEvent=writeEvent=events;
+overflow=0;
+while(midirecv(moff,msg,da,dbb))(
+  midisend(moff,msg,da,dbb);
+  kind=msg&240;
+  slider47 && (msg&15)==slider48-1 && (kind==128 || kind==144 || kind==176 || kind==224) ? (
+    writeEvent<events+16384 ? (
+      writeEvent[]=moff; writeEvent[1]=kind; writeEvent[2]=da; writeEvent[3]=dbb;
+      writeEvent+=4;
+    ) : overflow=1;
+  );
+);
+overflow ? (panic(); writeEvent=events;);
 
 @sample
 function wanderpoint(k)(
@@ -317,7 +379,12 @@ slider38 ? (
 ) : (envelope=0; response=0;);
 // Update coefficient targets every 32 samples. Keep rotating state at audio rate.
 step<=0 ? (
+  while(readEvent<writeEvent && readEvent[]<=blockoff)(
+    perform(readEvent[1],readEvent[2],readEvent[3]); readEvent+=4;
+  );
   step=min(32,samplesblock-blockoff);
+  readEvent<writeEvent ? step=min(step,readEvent[]-blockoff);
+  midiShift=wheel*slider51+(lastKey>=0 ? (lastKey-slider49)*slider50/100 : 0);
   lo=slider7*0.01; span=max(0.0001,slider8*0.01-lo);
   lo=min(lo,1-span);
   speed=slider5/(duration*span);
@@ -333,7 +400,7 @@ step<=0 ? (
   );
   !slider26 && slider3==1 ? held=0;
   slider38 && !slider6 ? response=clamp((20*log10(max(envelope,0.000000001))-slider39)/slider40,0,1);
-  base=(slider4+slider43*response)*0.01;
+  base=(slider4+wheel*slider56+ccval*slider53+slider43*response)*0.01;
   cursor=lo+span*scan(base+held);
   alpha=1-exp(-1000*step/(srate*slider15));
   norm=0; i=0;
@@ -348,7 +415,7 @@ step<=0 ? (
     blend=slider28*0.01;
     mt=motionTime+slider34*0.01*wrap(i*0.618033989);
     slider31 && bframes ? blend+=(motion(mt)-blend)*slider33*0.01;
-    blend=clamp(blend+response*slider44*0.01,0,1);
+    blend=clamp(blend+(wheel*slider57+ccval*slider54+response*slider44)*0.01,0,1);
     c[7]>0 ? blend=(c[7]-1)*0.01;
     c[10]=blend; c[11]=wrap(mt);
     bframes && blend>0 ? (
@@ -368,10 +435,10 @@ step<=0 ? (
     muted ? (amp=0; v[26]=0; v[40]=0;);
     hz>0 ? (
       drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
-      hz=440*(hz/440)^slider11*2^((slider10+response*slider45+c[4]+pitchEdit+drift)/12);
+      hz=440*(hz/440)^slider11*2^((slider10+midiShift+response*slider45+c[4]+pitchEdit+drift)/12);
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
-      qq=clamp(slider12*c[3]*2^(qEdit+response*slider46),1,4000);
+      qq=clamp(slider12*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
       // One retiring voice per mode on large jumps.
       !muted && slider22 && v[40]<=0 && v[8]>0 && abs(log(hz/v[8]))>0.1 && v[6]>0.00001 ? (
         memcpy(v+20,v,16); memset(v,0,16);
@@ -455,7 +522,7 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.7");
+ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.8");
 !bframes ? editB=0;
 button(480,4,65,"Edit A",!editB) ? editB=0;
 bframes ? (
