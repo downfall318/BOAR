@@ -1,8 +1,8 @@
 desc:BOAR - Bank Of Automated Resonators
-// v0.4.0 | MIT | downfall318/BOAR
+// v0.5.0 | MIT | downfall318/BOAR
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,3,1{Idle,Analyze selected WAV,Restore demo,Clear ringing}>Action
+slider2:0<0,5,1{Idle,Analyze A,Restore A demo,Clear ringing,Analyze B,Remove B}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -29,6 +29,9 @@ slider25:1<0,1,1{Off,On}>Wet soft clip
 
 slider26:0<0,1,1{Off,Drawn position}>Project sequence
 slider27:16<0.1,300,0.1>Sequence length (s)
+slider28:0<0,100,0.01>Morph A to B (%)
+slider29:0<0,1,1{Follow A,Independent}>B cursor
+slider30:50<0,100,0.01>Independent B position (%)
 @init
 ext_noinit=1;
 function clamp(x,l,h)(min(h,max(l,x)));
@@ -36,8 +39,11 @@ function wrap(x)(x-floor(x));
 function db(x)(exp(x*0.11512925465));
 // 1024 rows of 16 [Hz, amplitude, pitch edit, gain edit, Q edit].
 // Double buffer the map so analysis never feeds incomplete rows to DSP.
-mapA=65536; mapB=196608; audio=327680;
+secondary=7405568; mapA=65536; mapB=196608; audio=327680;
 seq=4000; cfg=1000; voices=2000; fftbuf=16384; mag=26000; peaks=30000;
+function partner(idx) local(link)(
+  link=cfg[idx*16+6]; link>0 ? link-1 : idx;
+);
 function defaults() local(i,p)(
   memset(cfg,0,256);
   i=0; loop(16,p=cfg+i*16; p[1]=1; p[3]=1; i+=1;);
@@ -61,7 +67,7 @@ function demo() local(i,j,t,p)(
   seq=4000; si=0; loop(257,seq[si]=si/256;si+=1;);
 );
 function startanalysis(handle) local(ch,sr,n)(
-  busy=0; status=-1;
+  targetB=slider2==4; busy=0; status=-1;
   handle>=0 ? (
     file_riff(handle,ch,sr);
     (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
@@ -78,7 +84,7 @@ function startanalysis(handle) local(ch,sr,n)(
   );
 );
 // Hann spectrum, strongest local maxima, greedy one-to-one matching in log Hz.
-function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,low,top,limit)(
+function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
   n=row*hop-2048; i=0;
   loop(4096,
     x=0;
@@ -108,15 +114,21 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,low,top,limit)(
   top=peaks[]; highest=max(highest,top);
   p=work+80*row; k=0;
   // Reserve close matches before allocating newly appearing peaks.
-  loop(2,
+  loop(3,
     i=0; loop(16,
       peaks[i]>top*0.01 ? (
-        f=peaks[i+16]; best=k ? 1000000000 : 0.145; slot=-1; j=0;
+        f=peaks[i+16]; best=k==2 ? 1000000000 : (k ? 0.145 : 0.035); slot=-1; j=0;
         loop(16,
           q=p+j*5;
           !q[1] ? (
-            d=row && q[-79]>0 ? abs(log(f/q[-80])) : 100;
-            k ? d=row ? q[-79] : 0;
+            d=100;
+            k==2 ? d=row ? q[-79] : 0 :
+            row && q[-79]>0 ? (
+              // Prefer extrapolated motion, then fall back to nearest pitch.
+              pred=q[-80];
+              !k && row>1 && q[-159]>0 ? pred*=clamp(pred/q[-160],0.91,1.10);
+              d=abs(log(f/pred))+0.004*min(3,abs(log(peaks[i]/q[-79])));
+            );
             d<best ? (best=d; slot=q;);
           ); j+=1;
         );
@@ -128,8 +140,15 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,low,top,limit)(
   row>=count ? (
     busy=0;
     highest>0 ? (
-      active=work; frames=count; duration=samples/rate_in;
-      peak=highest; source=1; defaults(); clockpos=0; status=1;
+      targetB ? (
+        bframes=0;
+        memcpy(secondary,work,80*count);
+        bduration=samples/rate_in; bpeak=highest; bframes=count;
+      ) : (
+        active=work; frames=count; duration=samples/rate_in;
+        peak=highest; source=1; defaults(); clockpos=0;
+      );
+      status=1;
     ) : status=-2;
   );
 );
@@ -141,8 +160,19 @@ file_mem(0,seq,257);
 file_mem(0,cfg,256);
 file_mem(0,active,80*clamp(frames,1,1024));
 
+// Append to the original state so 0.4 maps remain readable.
+(
+  file_var(0,bframes);
+  bframes=clamp(floor(bframes),0,1024);
+  bframes ? (
+    file_var(0,bduration); file_var(0,bpeak);
+    file_mem(0,secondary,80*bframes);
+  );
+);
+
 @slider
-slider2==1 ? startanalysis(file_open(slider1));
+slider2==5 ? (busy=0; bframes=0; status=0;);
+slider2==1 || slider2==4 ? startanalysis(file_open(slider1));
 slider2==2 ? (demo(); status=0;);
 slider2==3 ? memset(voices,0,1024);
 slider2!=0 ? (slider2=0; sliderchange(slider2););
@@ -156,7 +186,17 @@ playing && !wasplaying ? clockpos=0;
 wasplaying=playing;
 
 @sample
-    function interp(a,b)(a+(b-a)*frac);
+function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
+  at=min(n-1,at); frac=at-floor(at);
+  u=ptr+floor(at)*80+5*index; w=min(u+80,ptr+(n-1)*80+5*index);
+  h=u[] && w[] ? u[]+(w[]-u[])*frac : max(u[],w[]);
+  dest[]=h;
+  dest[1]=(u[1]+(w[1]-u[1])*frac)/max(0.000000001,maximum);
+  dest[1]>0 ? dest[1]=slider14==2 ? 1 : dest[1]^slider13;
+  dest[2]=u[2]+(w[2]-u[2])*frac;
+  dest[3]=u[3]+(w[3]-u[3])*frac;
+  dest[4]=u[4]+(w[4]-u[4])*frac;
+);
   function scan(u)(
     slider3==1 && !slider26 ? clamp(u,0,1) :
     slider3==3 && !slider26 ? 1-abs(2*wrap(u*0.5)-1) : wrap(u);
@@ -185,18 +225,31 @@ step<=0 ? (
     c=cfg+i*16; v=voices+i*48;
     pos=lo+span*scan(base+c[2]+held*c[1]+slider16*0.01*(wrap(i*0.618)-0.5));
     c[8]=pos;
-    idx=min(frames-1,pos*(source ? duration/0.02 : frames-1)); frac=idx-floor(idx);
-    u=active+floor(idx)*80+5*i; w=min(u+80,active+(frames-1)*80+5*i);
-    hz=u[] && w[] ? interp(u[],w[]) : max(u[],w[]);
-    amp=interp(u[1],w[1])/peak;
-    amp>0 ? amp=slider14==2 ? 1 : amp^slider13;
+    ma=5000; mb=5010;
+    readmap(active,frames,pos*(source ? duration/0.02 : frames-1),peak,i,ma);
+    hz=ma[]; amp=ma[1]; pitchEdit=ma[2]; gainEdit=ma[3]; qEdit=ma[4];
+    c[9]=slider29 ? slider30*0.01 : pos;
+    blend=c[7]>0 ? (c[7]-1)*0.01 : slider28*0.01;
+    bframes && blend>0 ? (
+      readmap(secondary,bframes,c[9]*bduration/0.02,bpeak,partner(i),mb);
+      // Use the sounding endpoint's pitch for unmatched peaks.
+      amp>0 && mb[1]>0 ? (
+        hz*=exp(log(mb[]/hz)*blend);
+        pitchEdit+=blend*(mb[2]-pitchEdit);
+        gainEdit+=blend*(mb[3]-gainEdit);
+        qEdit+=blend*(mb[4]-qEdit);
+      ) : mb[1]>0 ? (
+        hz=mb[]; pitchEdit=mb[2]; gainEdit=mb[3]; qEdit=mb[4];
+      );
+      amp+=(mb[1]-amp)*blend;
+    );
     (i>=slider9 || c[5] || (solo && solo!=i+1)) ? amp=0;
     hz>0 ? (
       drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
-      hz=440*(hz/440)^slider11*2^((slider10+c[4]+interp(u[2],w[2])+drift)/12);
+      hz=440*(hz/440)^slider11*2^((slider10+c[4]+pitchEdit+drift)/12);
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
-      qq=clamp(slider12*c[3]*2^interp(u[4],w[4]),1,4000);
+      qq=clamp(slider12*c[3]*2^qEdit,1,4000);
       // One retiring voice per mode on large jumps.
       slider22 && v[8]>0 && abs(log(hz/v[8]))>0.1 && v[6]>0.00001 ? (
         memcpy(v+20,v,16); memset(v,0,16);
@@ -209,7 +262,7 @@ step<=0 ? (
       v[4]=radius*cos(angle); v[5]=radius*sin(angle);
       v[7]=sqrt(2*(1-radius*radius));
     );
-    v[11]=amp*db(c[]+interp(u[3],w[3]));
+    v[11]=amp*db(c[]+gainEdit);
     norm+=amp*amp;
     v[12]=slider17*0.01*(wrap(i*0.618+0.5)*2-1);
     i+=1;
@@ -270,8 +323,18 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.4");
-sprintf(#info,"%s     %.2f s    %d frames     %.1f%%",source ? "Sample" : "Demo",duration,frames,cursor*100);
+ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.5");
+!bframes ? editB=0;
+button(480,4,65,"Edit A",!editB) ? editB=0;
+bframes ? (
+  button(545,4,65,"Edit B",editB) ? editB=1;
+  sprintf(#mix,"B %.1f%%",slider28); label(616,8,#mix);
+) : label(550,8,"B empty");
+gmap=editB ? secondary : active;
+gcount=editB ? bframes : frames;
+gpeak=editB ? bpeak : peak;
+gpos=cfg[selected*16+8+editB];
+sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 busy ? sprintf(#info,"Analyzing %d / %d",row,count);
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No usable peaks - previous map retained");
@@ -283,11 +346,12 @@ gi=0; loop(16,
   gi+=1;
 );
 gc=cfg+selected*16;
+gtrack=editB ? partner(selected) : selected;
 button(10,59,62,"Mute",gc[5]) ? gc[5]=!gc[5];
 button(72,59,60,"Solo",solo==selected+1) ? solo=solo ? (solo==selected+1 ? 0 : selected+1) : selected+1;
 button(132,59,69,"Reset",0) ? (
-  memset(gc,0,6); gc[1]=gc[3]=1;
-  gi=active+selected*5; loop(frames,gi[2]=gi[3]=gi[4]=0;gi+=80;);
+  gc[7]=0; memset(gc,0,6); gc[1]=gc[3]=1;
+  gi=gmap+gtrack*5; loop(gcount,gi[2]=gi[3]=gi[4]=0;gi+=80;);
 );
 button(213,59,66,"Pitch",lane==0) ? lane=0;
 button(279,59,66,"Gain",lane==1) ? lane=1;
@@ -301,7 +365,7 @@ control(4,10+3*gw,"Q x",gc+3,0.05,5,1);
 control(5,10+4*gw,"Pitch st",gc+4,-36,36,0);
 button(510,59,65,"Map",lane==3) ? lane=3;
 button(575,59,85,"Sequence",lane==4) ? lane=4;
-gwidth=max(1,gfx_w-20); gh=max(10,gfx_h-173);
+gwidth=max(1,gfx_w-20); gh=max(10,gfx_h-173-(bframes ? 61 : 0));
 ink(0.08,0.12,0.16); gfx_rect(10,137,gwidth,gh);
 ink(0.18,0.24,0.29);
 gi=0; loop(9,gfx_line(10+gi*gwidth/8,137,10+gi*gwidth/8,137+gh);gi+=1;);
@@ -310,26 +374,29 @@ lane==3 ? (
   // Log-frequency overview. Click a track to select it.
   gd=14; gj=0;
   loop(16,
-    gj==selected ? ink(0.35,0.95,0.73) : ink(0.29,0.46,0.59);
+    gj==gtrack ? ink(0.35,0.95,0.73) : ink(0.29,0.46,0.59);
     gi=0; gvalid=0;
-    loop(frames,
-      gp=active+gi*80+gj*5;
-      gx=10+gi*gwidth/max(1,frames-1);
+    loop(gcount,
+      gp=gmap+gi*80+gj*5;
+      gx=10+gi*gwidth/max(1,gcount-1);
       gp[]>0 ? (
         gy=137+gh*clamp(1-log(gp[]/30)/log(600),0,1);
         gvalid ? gfx_line(goldx,goldy,gx,gy,1);
-        gpress && abs(mouse_x-gx)<max(3,gwidth/frames) && abs(mouse_y-gy)<gd ? (
-          gd=abs(mouse_y-gy);selected=gj;
+        gpress && abs(mouse_x-gx)<max(3,gwidth/gcount) && abs(mouse_y-gy)<gd ? (
+          gd=abs(mouse_y-gy);
+          editB ? (
+            gk=0; loop(16,partner(gk)==gj ? selected=gk;gk+=1;);
+          ) : selected=gj;
         );
         goldx=gx;goldy=gy;gvalid=1;
       ) : gvalid=0;
       gi+=1;
     ); gj+=1;
   );
-  ink(1,0.68,0.29);gx=10+gc[8]*gwidth;gfx_line(gx,137,gx,137+gh);
+  ink(1,0.68,0.29);gx=10+gpos*gwidth;gfx_line(gx,137,gx,137+gh);
   label(10,gh+145,"Source tracks   /   30 Hz to 18 kHz   /   Click a line to select a mode");
 ) : (
-gseq=lane==4; gn=gseq ? 257 : frames; glimit=lane==2 ? 4 : 24;
+gseq=lane==4; gn=gseq ? 257 : gcount; glimit=lane==2 ? 4 : 24;
 gpress && hit(10,137,gwidth,gh) ? (gdrag=6;glast=-1;);
 gdrag==6 && gdown && !busy ? (
   gindex=floor(clamp((mouse_x-10)/gwidth,0,1)*(gn-1)+0.5);
@@ -338,20 +405,20 @@ gdrag==6 && gdown && !busy ? (
   gi=min(glast,gindex);
   loop(abs(glast-gindex)+1,
     gedit=gi==gindex ? gvalue : gprev+(gvalue-gprev)*(gi-glast)/(gindex-glast);
-    gseq ? seq[gi]=0.5+gedit/(2*glimit) : active[80*gi+selected*5+lane+2]=gedit;
+    gseq ? seq[gi]=0.5+gedit/(2*glimit) : gmap[80*gi+gtrack*5+lane+2]=gedit;
     gi+=1;
   );
   glast=gindex; gprev=gvalue;
 );
 gright && hit(10,137,gwidth,gh) ? (
-  gseq ? (gi=0; loop(257,seq[gi]=gi/256;gi+=1;);) : (gi=active+selected*5+lane+2; loop(gn,gi[]=0;gi+=80;););
+  gseq ? (gi=0; loop(257,seq[gi]=gi/256;gi+=1;);) : (gi=gmap+gtrack*5+lane+2; loop(gn,gi[]=0;gi+=80;););
 );
 // Dim trace shows the original relative strength. Bright trace is the edit.
 gi=0; loop(gn,
-  gp=active+gi*80+selected*5;
+  gp=gmap+gi*80+gtrack*5;
   gx=10+gi*gwidth/max(1,gn-1);
   gy=137+gh*(0.5-0.5*gp[2+lane]/glimit);
-  ga=137+gh*(1-sqrt(gp[1]/max(peak,0.000001)));
+  ga=137+gh*(1-sqrt(gp[1]/max(gpeak,0.000001)));
   gseq ? (gy=137+gh*(1-seq[gi]);ga=gy;);
   gi ? (
     ink(0.26,0.38,0.49); gfx_line(goldx,golda,gx,ga,1);
@@ -359,9 +426,34 @@ gi=0; loop(gn,
   );
   goldx=gx; goldy=gy; golda=ga; gi+=1;
 );
-gx=10+(gseq ? seqhead : gc[8])*gwidth; ink(1,0.68,0.29); gfx_line(gx,137,gx,137+gh);
+gx=10+(gseq ? seqhead : gpos)*gwidth; ink(1,0.68,0.29); gfx_line(gx,137,gx,137+gh);
 sprintf(#hint,"Draw +/- %d %s    |    Right-click to reset    |    Blue = source level",glimit,lane==0 ? "st" : lane==1 ? "dB" : "octaves of Q");
 gseq ? strcpy(#hint,"Draw sample position over project time   /   Enable Project sequence above");
 label(10,gh+145,#hint);
+);
+bframes ? (
+  gy=gh+169; gx=(gfx_w-20)/16;
+  gi=0; loop(16,
+    sprintf(#to,"B%02d",gi+1);
+    button(10+gi*gx,gy,gx,#to,partner(selected)==gi) ? (
+      // Swap links to keep a one-to-one pairing.
+      gj=0; other=selected;
+      loop(16,partner(gj)==gi ? other=gj;gj+=1;);
+      cfg[16*other+6]=partner(selected)+1;
+      gc[6]=gi+1;
+    ); gi+=1;
+  );
+  gy+=27;
+  button(10,gy,115,"Reset pairing",0) ? (
+    gi=0;loop(16,cfg[gi*16+6]=0;gi+=1;);
+  );
+  button(125,gy,85,"Follow",!gc[7]) ? gc[7]=0;
+  gpress && hit(215,gy,165,23) ? gdrag=7;
+  gdrag==7 && gdown ? gc[7]=1+100*clamp((mouse_x-215)/165,0,1);
+  gm=gc[7] ? gc[7]-1 : slider28;
+  ink(0.15,0.21,0.26);gfx_rect(215,gy,165,23);
+  ink(0.09,0.44,0.41);gfx_rect(215,gy,1.65*gm,23);
+  ink(1,1,1);sprintf(#pair,"A%02d to B%02d    %.1f%%",selected+1,partner(selected)+1,gm);
+  label(220,gy+4,#pair);label(395,gy+4,"Drag to override this mode");
 );
 gold=gdown; grlast=mouse_cap&2;
