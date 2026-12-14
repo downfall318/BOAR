@@ -100,6 +100,27 @@ int main(int argc,char** argv){
  assert(ysfx_load_state(f,state));ysfx_state_free(state);
  feed(1,10);assert(fabs(var("firsthz")-55)<.2);
  set(38,0);
+ auto send=[&](uint8_t status,uint8_t key,uint8_t val,uint32_t offset=0){
+   uint8_t bytes[]={status,key,val};
+   ysfx_midi_event_t ev{0,offset,3,bytes};
+   assert(ysfx_send_midi(f,&ev));
+ };
+ set(37,6);set(47,1);set(50,100);set(51,12);set(53,100);
+ send(0x90,72,100,73);run(1);
+ ysfx_midi_event_t out{};
+ assert(ysfx_receive_midi(f,&out)&&out.offset==73&&out.data[1]==72);
+ assert(var("midiShift")==12);
+ send(0x90,67,90);send(0x91,83,90,50);run(1);assert(var("midiShift")==7);
+ send(0x90,67,0);send(0xe0,0,0,110);run(1);assert(var("midiShift")==0);
+ send(0x80,72,0);send(0xe0,127,127,255);run(1);assert(var("midiShift")==12);
+ send(0xb0,1,64);run(2);assert(fabs(var("cursor")-64./127)<.001);
+ send(0xb0,123,0);run(2);assert(var("midiShift")==0&&var("cursor")==0);
+ set(51,0);set(56,50);set(4,50);send(0xe0,0,0);run(1);
+ assert(var("cursor")==0&&var("midiShift")==0);
+ send(0xe0,127,127);run(1);assert(var("cursor")==1);
+ set(4,0);set(56,0);set(57,100);run(12);
+ assert(fabs(var("firsthz")-high)<.2);
+ set(47,0);send(0x90,72,100);run(1);assert(var("midiShift")==0);
  set(21,0);run(1);assert(fabs(a[1]-.01*sin(.17))<1e-7);
  set(21,100);set(22,1);set(12,1200);set(10,12);set(25,1);
  assert(run(100)>0);
