@@ -1,8 +1,8 @@
 desc:BOAR - Bank Of Automated Resonators
-// v0.8.0 | MIT | downfall318/BOAR
+// v1.0.0 | MIT | downfall318/BOAR
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,6,1{Idle,Analyze A,Restore A demo,Clear ringing,Analyze B,Remove B,Load B chimes}>Action
+slider2:0<0,6,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -141,6 +141,7 @@ function startanalysis(handle) local(ch,sr,n)(
     (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
       hop=floor(sr*0.02);
       n=min(file_avail(handle),min(7000000,1024*hop*ch));
+      shortened=n<file_avail(handle);
       samples=floor(file_mem(handle,audio,n)/ch);
       samples>=64 ? (
         channels=ch; rate_in=sr; count=ceil(samples/hop);
@@ -216,12 +217,17 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
         active=work; frames=count; duration=samples/rate_in;
         peak=highest; source=1; defaults(); clockpos=0;
       );
-      status=1;
+      status=shortened ? 2 : 1;
     ) : status=-2;
   );
 );
 
 @serialize
+// Never let an unfinished analysis or a held controller overwrite recalled state.
+file_avail(0)>=0 ? (
+  busy=status=0; panic(); memset(voices,0,1024);
+  envelope=response=clockpos=0; gdrag=0;
+);
 file_var(0,frames); file_var(0,duration); file_var(0,peak); file_var(0,source);
 file_var(0,solo); file_var(0,held);
 file_mem(0,seq,257);
@@ -312,7 +318,7 @@ slider2==6 ? chimes();
 slider2==5 ? (busy=0; bframes=0; status=0;);
 slider2==1 || slider2==4 ? startanalysis(file_open(slider1));
 slider2==2 ? (demo(); status=0;);
-slider2==3 ? memset(voices,0,1024);
+slider2==3 ? (memset(voices,0,1024); panic(););
 slider2!=0 ? (slider2=0; sliderchange(slider2););
 
 @block
@@ -522,7 +528,7 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   0.8");
+ink(0.35,0.86,0.73); label(10,8,"BOAR   /   1.0");
 !bframes ? editB=0;
 button(480,4,65,"Edit A",!editB) ? editB=0;
 bframes ? (
@@ -535,6 +541,7 @@ gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 busy ? sprintf(#info,"Analyzing %d / %d",row,count);
+status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No usable peaks - previous map retained");
 label(125,8,#info);
