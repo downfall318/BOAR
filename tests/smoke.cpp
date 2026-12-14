@@ -1,0 +1,47 @@
+#include <ysfx.h>
+#include <cstdio>
+#include <cmath>
+#include <cassert>
+int main(int argc,char** argv){
+ auto c=ysfx_config_new();
+ ysfx_set_log_reporter(c,[](intptr_t,ysfx_log_level,const char*s){puts(s);});
+ ysfx_register_builtin_audio_formats(c);
+ ysfx_set_data_root(c,"./Data/");
+ auto f=ysfx_new(c);
+ assert(ysfx_load_file(f,"BOAR.jsfx",0)&&ysfx_compile(f,0));
+ ysfx_set_sample_rate(f,48000); ysfx_init(f);
+ float a[256],b[256];float* io[]={a,b};
+ auto run=[&](int n){double sum=0;
+ while(n--){for(int i=0;i<256;i++)a[i]=b[i]=0.01*sin(i*0.17);
+ ysfx_process_float(f,io,io,2,2,256);
+ for(float x:a){assert(std::isfinite(x));sum+=x*x;}}
+ return sum;};
+ auto var=[&](const char*s){return *ysfx_find_var(f,s);};
+ auto set=[&](int i,double x){ysfx_slider_set_value(f,i-1,x);};
+ assert(run(100)>0);
+ set(3,1);set(4,50);run(2);assert(fabs(var("cursor")-.5)<.001);
+ set(3,0);set(5,-1);run(2);double start=var("cursor");run(32);
+ assert(var("cursor")<start);
+ set(6,1);run(1);start=var("cursor");run(30);assert(var("cursor")==start);
+ set(6,0);set(3,2);set(5,1);set(4,0);
+ ysfx_time_info_t t={120,1,2,4,{4,4}};ysfx_set_time_info(f,&t);run(2);
+ assert(fabs(var("cursor")-.25)<.001);
+ set(3,1);set(4,50);set(2,1);run(150);
+ assert(var("frames")==50 && var("status")==1);
+ set(9,1);set(15,1);run(20);
+ printf("peak %.2f Hz\n",var("firsthz"));
+ if(argc>1){
+   assert(fabs(var("firsthz")-550)<8);
+   set(4,25);run(10);assert(fabs(var("firsthz")-385)<8);
+ } else assert(fabs(var("firsthz")-440)<2);
+ set(26,1);set(4,0);set(27,8);run(2);
+ assert(fabs(var("cursor")-.25)<.001);set(26,0);
+ auto state=ysfx_save_state(f);assert(state);
+ set(2,2);run(2);assert(var("frames")==401);
+ assert(ysfx_load_state(f,state));run(3);assert(var("frames")==50);
+ ysfx_state_free(state);
+ set(21,0);run(1);assert(fabs(a[1]-.01*sin(.17))<1e-7);
+ set(21,100);set(22,1);set(12,1200);set(10,12);set(25,1);
+ assert(run(100)>0);
+ ysfx_free(f);ysfx_config_free(c);puts("PASS");
+}
