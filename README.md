@@ -1,12 +1,22 @@
 # BOAR · Bank Of Automated Resonators
 
-**1.0.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**1.1.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
 
 ## Install or upgrade
 
 Use [BOAR.jsfx](BOAR.jsfx) alone. Choose **Download raw file** on GitHub. In REAPER open **Options → Show REAPER resource path in explorer/finder** and put the file under **Effects**. For WAV import add **Data/BOAR** under the same resource root. Refresh the FX browser or restart REAPER. No Python installation is needed for playback or analysis.
 
 Upgrading from 0.8? Back up your existing file and project, close REAPER, then replace the effect at its existing path. The slider numbers and saved-map layout are unchanged. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
+
+## Drop a vocal and follow vibrato
+
+On a fresh instance select **Action → Vocal setup A** before importing. It selects Vocal detail, A, full forward looping at 1×, 3 ms glide and zero dispersion, drift and automatic morphing. It disables the position sequence and sets global morph to A. It does not turn on noise or change existing MIDI and follower settings.
+
+Drag one WAV from the file manager onto the graphical editor below the sliders. **Drop destination** selects A or B. Only the first file is used. Dropping replaces that map after successful analysis, just like Analyze A/B. If the host does not accept drops, use the Data/BOAR method below. Import between takes. Reimport existing maps to change analysis resolution.
+
+Start playback. For a diagnostic use Wet 100%, Noise exciter −36 dB and Q around 100. Bring the noise up slowly. A broadband exciter can reveal moving peaks that a steady synth harmonic misses. The vocal itself never plays. Use Map to inspect the source and Solo to audition one mode.
+
+Vocal detail uses a roughly 45 ms Hann window at 44.1/48 kHz, zero padding, log-magnitude peak interpolation and approximately 5 ms steps up to 5.12 seconds. Longer clips increase the step to fit 1024 frames. The shorter window favors motion over separation of nearby peaks. Standard can be better for closely spaced low drones. Both modes track up to 16 peaks. Native window drop handling still needs REAPER verification.
 
 ## Try a moving sound without WAVs
 
@@ -102,6 +112,8 @@ To run the smoke tests in a fresh checkout with a built ysfx static library, set
 g++ -I"$YSFX/include" tests/smoke.cpp "$YSFX/build/libysfx.a" -lpthread -o smoke
 python3 tests/fixture.py && ./smoke
 python3 tests/fixture.py sweep && ./smoke sweep
+g++ -I"$YSFX/include" tests/vibrato.cpp "$YSFX/build/libysfx.a" -lpthread -o vibrato
+python3 tests/fixture.py vibrato && ./vibrato
 g++ -I"$YSFX/include" tests/audio.cpp "$YSFX/build/libysfx.a" -lpthread -o audio
 ./audio
 ```
