@@ -1,6 +1,6 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.2.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.2.1 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
 
 ## Install or upgrade
 
@@ -67,14 +67,14 @@ The string uses an integer delay and a damping filter, so tuning is approximate.
 
 Select **Action → Vocal setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Vocal setup itself selects Vocal detail. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
 
-Open **Audition** inside the FX editor. Turn down monitoring and click **Map tones** for direct sine audition without an exciter. The grid shows frequency and relative strength. A gray slot can be silent at the current time. Hold the timeline to compare a single moment, or loop a phrase to judge the entire track.
+Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding morph automation and pinned blends. Map tones start automatically. Toggle to Live input to hear the filters driven by your track.
 
-- Click a tile to solo it, including a muted track. Click again or use Listen all to end solo.
-- Shift-click to mark favorites in green. Right-click toggles mute.
-- **Keep marked** mutes the other slots and ends solo. It requires at least one mark. **Unmute all** restores the bank. Clear marks only clears the selection.
-- Click Audition again to edit the last selection. Arrows page the 16 visible buttons. With B loaded, the B range button pages its assignments separately.
+- Click one tile and press **Keep solo** to retain only that slot. For several, Shift-click tiles to mark them green and press **Keep marked**. Marks take precedence over solo.
+- The grid closes gaps and keeps the original numbers. The count shows how many slots remain. Removed tracks disappear from Map and no longer contribute to that source during morphing. Keep enables the full 64-slot range so high-numbered choices still play.
+- **Restore all** brings back the original tracks on that side. Right-click mute and Unmute affect only retained tracks. **Clear marks** cancels a pending selection.
+- Click **Audition** again before closing the FX window to resume the normal mix. Set Morph to 100% if you want B alone in normal playback, with modulation and pair overrides off.
 
-Marks and mutes are stored in the project. Importing a new A resets the selection. Inactive slots skip the audio-rate filter loop after fade-out. More active filters cost more CPU.
+A and B save separate selections, marks and mutes. They share a morph engine and paired slot controls. Loading a replacement map resets that side's selection. Older projects retain their previous pair mutes outside Audition.
 
 **Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Use Vocal detail for fast vibrato. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
 
