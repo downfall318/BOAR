@@ -1,6 +1,6 @@
 # BOAR · Bank Of Automated Resonators
 
-**1.2.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**1.3.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
 
 ## Install or upgrade
 
@@ -9,6 +9,8 @@ Use [BOAR.jsfx](BOAR.jsfx) alone. Choose **Download raw file** on GitHub. In REA
 Upgrading from 0.8? Back up your existing file and project, close REAPER, then replace the effect at its existing path. The slider numbers and saved-map layout are unchanged. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
 
 ## Check what the analyzer heard
+ 
+For overtone singing select Listen to map, set **Overtone solo** to Band only and listen for movement between 700 and 1700 Hz. Return to Full bank and raise **Overtone band** by 6–8 dB. The band has tapered edges and applies to both live and map tones. Vocal detail now admits peaks down to −60 dB relative to the frame maximum, subject to the absolute noise floor and 16-slot limit. Reanalyze to use the lower cutoff.
 
 Set Wet to 100% under Levels and transitions. On **Play and import**, choose **Audition → Listen to map**. This generates centered sine tones from the current mode frequencies and strengths. It works with silent input while the host processes audio. Turn monitoring down first. This diagnostic plays continuously even when the cursor is frozen. Set Morph to 0% and disable modulation to inspect A alone. Right after loading a vocal, try Vocal setup A and a fresh analysis.
 
