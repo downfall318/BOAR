@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.3.0 | MIT | downfall318/BOAR
+// v2.3.1 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -143,7 +143,7 @@ function loadexc(h) local(n,ch,sr,j,k,len)(
   );
 );
 // Mode and target Hz per output pair. Centers follow native A/B slots.
-tuning=25000;centers=25200;accum=25400;
+tuneBackup=26000; tuning=25000;centers=25200;accum=25400;
 function centerRow(ptr) local(j)(
   j=0;loop(64,
     ptr[]>0 && ptr[1]>0 ? (accum[j]+=log(ptr[]);accum[j+64]+=1;);
@@ -158,7 +158,7 @@ function measureMap(ptr,num,dst) local(j)(
   publishCenters(dst);
 );
 function defaults() local(i,p)(
-  clearbank(0); memset(tuning,0,128);
+  hasBackup=0;clearbank(0); memset(tuning,0,128);
   memset(cfg,0,1024);
   i=0; loop(64,p=cfg+i*16; p[1]=1; p[3]=1; i+=1;);
   solo=0;
@@ -298,7 +298,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  waveAt=sendSettings=xerror=0;ex_reset();pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
+  waveAt=sendSettings=xerror=0;ex_reset();hasBackup=0;pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -952,6 +952,46 @@ lane==8 ? (
   button(580,215,90,"300 Hz",0) ? gt[1]=300;
   button(675,215,90,"440 Hz",0) ? gt[1]=440;
   label(12,253,gt[]==0 ? "Relative uses the Pitch st control above. The Hz target is inactive." : gt[]==1 ? "Absolute locks frequency. The map still controls activity and strength." : "Anchored preserves source intervals. Global transpose, modulation and drawn pitch still apply.");
+  // One-shot edits leave all 64 slots independently adjustable afterwards.
+  ink(0.35,0.86,0.73);label(12,283,"Apply to all 64");
+  bulk=0;
+  button(120,279,120,"Mode only",0) ? bulk=1;
+  button(242,279,150,"Keep ratios",0) ? bulk=2;
+  button(394,279,155,gt[] ? "Same Hz" : "Same offset",0) ? bulk=3;
+  button(551,279,138,"Undo apply",hasBackup) && hasBackup ? (
+    memcpy(tuning,tuneBackup,128);
+    gi=0;loop(64,cfg[gi*16+4]=tuneBackup[128+gi];gi+=1;);
+    hasBackup=0;strcpy(#bulkStatus,"Restored previous tuning.");
+  );
+  bulk ? (
+    bulkMode=gt[];bulkHz=gt[1];bulkOffset=gc[4];
+    bulk==2 && (!bulkMode || gcenter<=0) ? (
+      strcpy(#bulkStatus,"Choose Absolute or Anchored and a slot with a source center.");
+    ) : (
+      memcpy(tuneBackup,tuning,128);hasBackup=1;
+      gi=changed=clipped=0;
+      loop(64,
+        tp=tuning+2*gi;
+        tuneBackup[128+gi]=cfg[gi*16+4];
+        refHz=editB ? centers[64+partner(gi)] : centers[gi];
+        bulk!=2 || refHz>0 ? (
+          tp[]=bulkMode;
+          bulk==1 && tp[1]<=0 ? tp[1]=refHz>0 ? clamp(refHz,12,20000) : 440;
+          bulk==2 ? (
+            rawHz=bulkHz*refHz/gcenter;
+            tp[1]=clamp(rawHz,12,20000);
+            rawHz!=tp[1] ? clipped+=1;
+          );
+          bulk==3 ? (bulkMode ? tp[1]=bulkHz : cfg[gi*16+4]=bulkOffset;);
+          changed+=1;
+        );
+        gi+=1;
+      );
+      sprintf(#bulkStatus,"Updated %d slots   /   %d limited to 12-20000 Hz",changed,clipped);
+    );
+  );
+  ink(0.9,0.95,1);label(12,312,#bulkStatus);
+
 ) : lane==7 ? (
   button(10,137,96,"External",xp[8]==0) ? xp[8]=0;
   button(106,137,108,"Extract",xp[8]==1) ? xp[8]=1;
