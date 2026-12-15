@@ -1,6 +1,26 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.0.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**2.1.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+
+## Try a plucked instrument
+
+Load BOAR on a track with processing active. On a fresh instance the A demo works immediately. Exit Audition, choose **Body** beside Morph and click **Pluck**. For a starting patch set Modes to 8, Sharpness to 16, Wet to 55% and Rate to 0.05. Choose Bandpass on the Bank row and try another pluck. Keep the Audition slider on Live resonators. Map tones bypass the body.
+
+The top row sets the bank. The second row assigns the selected numbered slot or restores Inherit. All slots use Modal on first load. Bank and slot settings save with the project. Importing A resets the slot overrides. Reset bank restores the shared controls and leaves overrides intact.
+
+| Type | Response |
+| --- | --- |
+| Modal | Original rotating resonator with Q-controlled decay |
+| Bandpass | Broader second-order filter using 15% of the effective Q |
+| Comb | Direct excitation plus a fractional delay with feedback |
+| Delay | Delayed signal only, with high-frequency damping inside the loop |
+| Coupled | Modal slots exchange energy in pairs 1–2, 3–4 and so on when both use Coupled |
+
+Delay feedback controls Comb and Delay. Slot feedback offset adds to their feedback up to 0.985. In the other types the offset scales Q, with +0.25 doubling it. Comb and Delay use up to 4094 samples per channel per slot. The lowest tuned frequency is about 11.7 Hz at 48 kHz or 23.5 Hz at 96 kHz. Large-jump tails and crossfades apply to Modal and Coupled. Switching type clears that slot’s stored energy.
+
+**Pluck** triggers a monophonic Karplus–Strong string at the Pluck note setting. For keyboard input enable both MIDI string in Body and MIDI control on the MIDI performance page. Leave Note tracking at zero for a stationary body. Each note-on retriggers the string at the incoming pitch and velocity. It rings after release. Clear ringing and MIDI stops it. String level affects both dry and wet paths. String sustain controls loop gain. Damping affects the string and Delay. Exciter brightness and saturation shape the combined input before the resonators. Leave MIDI string off for an external synth alone.
+
+The string uses an integer delay and a damping filter, so tuning is approximate. This is an experimental body and exciter model. Start with low monitoring levels and leave Wet soft clip enabled while exploring high feedback.
 
 ## Audition and narrow down 64 resonators
 
@@ -61,7 +81,7 @@ Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the i
 
 Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map.
 
-BOAR analyzes the first 20.48 seconds, capped at 4,259,840 interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+BOAR analyzes the first 20.48 seconds, capped at 3,801,088 interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
 
 ## Perform with MIDI
 
@@ -129,7 +149,7 @@ For repeatable movements, click **Sequence**, draw a position curve and enable *
 
 ## Verification
 
-Tested in ysfx. The output test measures pitch, decay, channel separation and clearing at 44.1, 48 and 96 kHz. The full smoke suite runs at 48 kHz. Native REAPER window layout, mouse handling, preset recall and real-time performance still need in-host validation. The editor is designed for at least 680 pixels of width. Resize the FX window to expose the graph below the sliders.
+Tested in ysfx. The output test measures pitch, decay, channel separation and clearing at 44.1, 48 and 96 kHz. The full smoke suite runs at 48 kHz. Native REAPER window layout, mouse handling, preset recall and real-time performance still need in-host validation. The editor is designed for at least 740 pixels of width. Resize the FX window to expose the graph below the sliders.
 
 To run the smoke tests in a fresh checkout with a built ysfx static library, set YSFX to its source directory. Use a disposable working directory because the fixture generator writes Data/BOAR/test.wav.
 
@@ -141,6 +161,8 @@ g++ -I"$YSFX/include" tests/vibrato.cpp "$YSFX/build/libysfx.a" -lpthread -o vib
 python3 tests/fixture.py vibrato && ./vibrato
 python3 tests/bank_fixture.py
 g++ -I"$YSFX/include" tests/bank.cpp "$YSFX/build/libysfx.a" -lpthread -o banktest && ./banktest
+python3 tests/editor.py
+g++ -I"$YSFX/include" tests/body.cpp "$YSFX/build/libysfx.a" -lpthread -o bodytest && ./bodytest
 g++ -I"$YSFX/include" tests/audio.cpp "$YSFX/build/libysfx.a" -lpthread -o audio
 ./audio
 ```
