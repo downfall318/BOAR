@@ -39,6 +39,15 @@ int main(){
   assert(start>0&&fabs(hz-440)<.1&&fabs(decay+48.03)<.15);
   set(2,3);block(127,0);
   for(int i=0;i<127;i++)assert(fabs(l[i])<1e-12);
+  set(60,1);set(10,0);set(15,1);
+  for(int j=0;j<8;j++)block(1024,0);
+  auto power=[&](){double e=0;for(int j=0;j<1024;j++){
+    assert(fabs(l[j]-r[j])<1e-7);e+=l[j]*l[j];}return e;};
+  double base=power();assert(base>0);
+  set(61,6);block(1024,0);block(1024,0);
+  assert(power()>2.8*base);
+  set(60,0);for(int j=0;j<8;j++)block(1024,0);
+  assert(power()<1e-10);
   ysfx_free(f);
  }
  ysfx_config_free(c);
