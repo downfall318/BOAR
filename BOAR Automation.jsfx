@@ -295,4 +295,4 @@ gfx_printf("BOAR Automation     |     %d active lanes",(n-7)/8);
 gfx_set(1,1,1,1);gfx_x=12;gfx_y=40;
 gfx_drawstr("Place directly before BOAR 2.7 in the FX chain.");
 gfx_x=12;gfx_y=68;
-gfx_drawstr(wide ? "Run BOAR Draw Wave to edit A/B pitch and strength." : "Limited host. Only slots 1 to 16 are available.");
+gfx_drawstr(wide ? "Select a lane and run Add Sine, Square or Triangle." : "Limited host. Only slots 1 to 16 are available.");
