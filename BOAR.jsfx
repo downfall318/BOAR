@@ -263,6 +263,7 @@ slider254:0.5<0,1,0.000001>-BOAR 62 Q
 slider255:0.5<0,1,0.000001>-BOAR 63 Q
 slider256:0.5<0,1,0.000001>-BOAR 64 Q
 @init
+previewPair=0;
 // Older hosts return zero for absent sliders. Probe once and restore before audio.
 probeValue=slider(256);slider(256)=0.5;hasLanes=slider(256)==0.5;slider(256)=probeValue;
 resumeGain=1;
@@ -713,6 +714,14 @@ ai=65;loop(192,
   ap=50000+4*(ai-65);ap[]=0;ap[1]=hasLanes ? slider(ai) : 0.5;
   hasLanes ? nextRamp(ap,ai) : (ap[2]=samplesblock;ap[3]=ap[1];);ai+=1;
 );
+// Override only the three shared ramps. Never write host parameters.
+trial=previewPair;
+browser && hearLive && trial && solo==trial && selected+1==trial && time_precise()-previewStamp<0.6 ? (
+  ap=50000+4*(trial-1);
+  ap[1]=ap[3]=previewPitch;ap[2]=samplesblock;
+  ap[257]=ap[259]=previewGain;ap[258]=samplesblock;
+  ap[513]=ap[515]=previewQ;ap[514]=samplesblock;
+);
 blockoff=0;
 attackCoef=1-exp(-1000/(srate*slider41));
 releaseCoef=1-exp(-1000/(srate*slider42));
@@ -1111,6 +1120,24 @@ function button(x,y,w,s,on)(
   ink(0.92,0.96,0.97); label(x+6,y+4,s);
   gpress && hit(x,y,w-3,23);
 );
+// Shared clipboard mailbox in the unused link-zero area.
+function trialBar(id,x,y,w,title,val) local(out)(
+  gpress && hit(x,y,w-4,24) ? gdrag=id;
+  gdrag==id && gdown ? val=floor(1000000*clamp((mouse_x-x)/(w-4),0,1)+0.5)/1000000;
+  gright && hit(x,y,w-4,24) ? val=0.5;
+  ink(0.14,0.19,0.24);gfx_rect(x,y,w-4,24);
+  ink(0.07,0.4,0.35);gfx_rect(x,y,(w-4)*val,24);
+  ink(1,1,1);
+  id==83 ? sprintf(#trialText,"Q  x%.3f",2^(8*(val-0.5))) :
+    sprintf(#trialText,"%s  %.3f",title,48*(val-0.5));
+  label(x+5,y+4,#trialText);
+  sprintf(#trialText,"Copy  %.6f",val);
+  button(x,y+26,w,#trialText,0) ? (
+    gmem[100]=val;gmem[101]+=1;
+    copyUntil=time_precise()+2;
+  );
+  val;
+);
 function control(id,x,s,ptr,mn,mx,def) local(z)(
   hit(x,86,gw-4,40) ? (
     gpress ? gdrag=id;
@@ -1188,8 +1215,8 @@ browser ? (
   button(485,60,55,"Sine",!hearLive) ? hearLive=0;
   button(545,60,105,"Restore all",0) ? (clearbank(editB);needMark=0;);
   ink(0.9,0.95,1);
-  label(10,88,needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
-  gw=(gfx_w-20)/8; gh=max(24,(gfx_h-112)/8);
+  label(10,88,copyUntil>time_precise() ? (gmem[102]==gmem[101] ? "Clipboard request handled" : "Run BOAR Copy to collect the value") : needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
+  gw=(gfx_w-20)/8; gh=max(24,(gfx_h-169)/8);
   gi=shown=0;loop(64,
     !gf[gi] ? (
       oi=editB ? ownerof(gi) : gi;
@@ -1212,8 +1239,29 @@ browser ? (
     );gi+=1;
   );
   ink(1,1,1);sprintf(#kept,"%s  %d / 64",editB ? "B" : "A",shown);label(748,64,#kept);
+  gy=108+8*gh;
+  previewPair && (previewPair!=solo || previewPair!=selected+1 || previewSide!=editB || !hearLive) ? previewPair=0;
+  sprintf(#trialName,"%s %02d",previewPair ? "Stop" : "Try",selected+1);
+  button(10,gy,105,#trialName,previewPair) ? (
+    previewPair ? previewPair=0 : (
+      hearLive=1;solo=selected+1;previewSide=editB;
+      previewPitch=hasLanes ? slider(65+selected) : 0.5;
+      previewGain=hasLanes ? slider(129+selected) : 0.5;
+      previewQ=hasLanes ? slider(193+selected) : 0.5;
+      previewPair=solo;
+    );
+  );
+  previewPair ? (
+    button(10,gy+26,105,"Neutral",0) ? previewPitch=previewGain=previewQ=0.5;
+    gw=(gfx_w-125)/3;
+    previewPitch=trialBar(81,115,gy,gw,"Pitch st",previewPitch);
+    previewGain=trialBar(82,115+gw,gy,gw,"Strength dB",previewGain);
+    previewQ=trialBar(83,115+2*gw,gy,gw,"Q",previewQ);
+    previewStamp=time_precise();
+  ) : label(118,gy+4,"Try shared Pitch, Strength and Q on a wet solo. Run BOAR Copy for clipboard.");
   button(650,60,96,"Mute bank",0) ? (memset(gf+128,1,64);solo=0;);
 ) : (
+previewPair=0;
 gc=cfg+selected*16;
 gtrack=editB ? partner(selected) : selected;
 tbase=editB ? secondTune : tuning;
