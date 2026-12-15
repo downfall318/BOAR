@@ -245,7 +245,7 @@ Open **Tuning**, select a reference slot and set its mode and value. Select **Ed
 
 ## Audition a Trim value
 
-1. Play your input, open **Audition**, select a tile and click **Try 01** (the number follows the shared pair). This solos the wet resonator in the bank you hear. Drag Pitch, Strength or Q. Right-click a bar to center it or click **Neutral** for all three.
+1. With audio processing running, open **Audition**, select a tile and click **Try 01** (the number follows the shared pair). This solos the wet resonator in the bank you hear. With silent input, Try and each value change send a short noise burst through the filter. Incoming audio or the built-in exciter cuts the burst short. Try temporarily bypasses the slot mute and supplies missing pitch (110 Hz × bank slot number) or silent amplitude. Stop restores the map and mute behavior. Drag Pitch, Strength or Q. Right-click a bar to center it or click **Neutral** for all three.
 2. Read **Point** below each bar, or click the field and type a normalized value from 0 to 1 with up to six decimal places. Enter applies it to the preview. Backspace removes a digit and Esc cancels. No script or extension is required.
 3. In Trim/Read, open the matching **BOAR 01 Pitch**, **BOAR 01 Strength** or **BOAR 01 Q** envelope on the main effect. Edit a point and type the displayed number into its value field. Repeat for each change you want to keep.
 4. Click **Stop** to hear the envelopes again. End solo and close Audition for the mix. Preview never writes automation. Keep the editor open while trying settings.
