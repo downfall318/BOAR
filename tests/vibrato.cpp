@@ -13,8 +13,8 @@ int main(){
   auto block=[&](){float x[240]={},y[240]={};float* io[]={x,y};
     ysfx_process_float(f,io,io,2,2,240);};
   if(detail){set(2,7);block();assert(ysfx_slider_get_value(f,57)==1 && ysfx_slider_get_value(f,4)==1);}set(2,1);set(3,1);set(15,detail?3:45);
-  for(int j=0;j<410;j++)block();
-  assert(*ysfx_find_var(f,"frames")== (detail?400:100));
+  for(int j=0;j<1010;j++)block();
+  assert(*ysfx_find_var(f,"frames")== (detail?1000:100));
   double a=0,b=0;
   for(int j=0;j<300;j++){
     set(4,j*.25);block();
