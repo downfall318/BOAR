@@ -1,16 +1,33 @@
 # BOAR · Bank Of Automated Resonators
 
-**1.3.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**2.0.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+
+## Audition and narrow down 64 resonators
+
+Select **Action → Vocal setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Vocal setup itself selects Vocal detail. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
+
+Open **Audition** inside the FX editor. Turn down monitoring and click **Map tones** for direct sine audition without an exciter. The grid shows frequency and relative strength. A gray slot can be silent at the current time. Hold the timeline to compare a single moment, or loop a phrase to judge the entire track.
+
+- Click a tile to solo it, including a muted track. Click again or use Listen all to end solo.
+- Shift-click to mark favorites in green. Right-click toggles mute.
+- **Keep marked** mutes the other slots and ends solo. It requires at least one mark. **Unmute all** restores the bank. Clear marks only clears the selection.
+- Click Audition again to edit the last selection. Arrows page the 16 visible buttons. With B loaded, the B range button pages its assignments separately.
+
+Marks and mutes are stored in the project. Importing a new A resets the selection. Inactive slots skip the audio-rate filter loop after fade-out. More active filters cost more CPU.
+
+**Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Use Vocal detail for fast vibrato. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
+
+Version 2 reads older 16-slot maps. Save a project copy before upgrading because older versions cannot read the expanded maps.
 
 ## Install or upgrade
 
 Use [BOAR.jsfx](BOAR.jsfx) alone. Choose **Download raw file** on GitHub. In REAPER open **Options → Show REAPER resource path in explorer/finder** and put the file under **Effects**. For WAV import add **Data/BOAR** under the same resource root. Refresh the FX browser or restart REAPER. No Python installation is needed for playback or analysis.
 
-Upgrading from 0.8? Back up your existing file and project, close REAPER, then replace the effect at its existing path. The slider numbers and saved-map layout are unchanged. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
+Upgrading from 0.8? Back up your existing file and project, close REAPER, then replace the effect at its existing path. Existing slider numbers are retained. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
 
 ## Check what the analyzer heard
  
-For overtone singing select Listen to map, set **Overtone solo** to Band only and listen for movement between 700 and 1700 Hz. Return to Full bank and raise **Overtone band** by 6–8 dB. The band has tapered edges and applies to both live and map tones. Vocal detail now admits peaks down to −60 dB relative to the frame maximum, subject to the absolute noise floor and 16-slot limit. Reanalyze to use the lower cutoff.
+For overtone singing select Listen to map, set **Overtone solo** to Band only and listen for movement between 700 and 1700 Hz. Return to Full bank and raise **Overtone band** by 6–8 dB. The band has tapered edges and applies to both live and map tones. Vocal detail now admits peaks down to −60 dB relative to the frame maximum, subject to the absolute noise floor and 64-slot limit. Reanalyze to use the lower cutoff.
 
 Set Wet to 100% under Levels and transitions. On **Play and import**, choose **Audition → Listen to map**. This generates centered sine tones from the current mode frequencies and strengths. It works with silent input while the host processes audio. Turn monitoring down first. This diagnostic plays continuously even when the cursor is frozen. Set Morph to 0% and disable modulation to inspect A alone. Right after loading a vocal, try Vocal setup A and a fresh analysis.
 
@@ -24,7 +41,7 @@ Drag one WAV from the file manager onto the graphical editor below the sliders. 
 
 Start playback. For a diagnostic use Wet 100%, Noise exciter −36 dB and Q around 100. Bring the noise up slowly. A broadband exciter can reveal moving peaks that a steady synth harmonic misses. The vocal itself never plays. Use Map to inspect the source and Solo to audition one mode.
 
-Vocal detail uses a roughly 45 ms Hann window at 44.1/48 kHz, zero padding, log-magnitude peak interpolation and approximately 5 ms steps up to 5.12 seconds. Longer clips increase the step to fit 1024 frames. The shorter window favors motion over separation of nearby peaks. Standard can be better for closely spaced low drones. Both modes track up to 16 peaks. Native window drop handling still needs REAPER verification.
+Vocal detail uses a roughly 45 ms Hann window at 44.1/48 kHz, zero padding, log-magnitude peak interpolation and approximately 5 ms steps up to 5.12 seconds. Longer clips increase the step to fit 1024 frames. The shorter window favors motion over separation of nearby peaks. Standard can be better for closely spaced low drones. All modes track up to 64 peaks. Native window drop handling still needs REAPER verification.
 
 ## Try a moving sound without WAVs
 
@@ -44,7 +61,7 @@ Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the i
 
 Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map.
 
-BOAR analyzes the first 20.48 seconds, capped at seven million interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 16 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+BOAR analyzes the first 20.48 seconds, capped at 4,259,840 interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
 
 ## Perform with MIDI
 
@@ -97,7 +114,7 @@ Both maps must be loaded. Under **Controls → Morph**, choose a motion source.
 
 ## Edit the sound
 
-- **Map** shows original frequency tracks on a log scale. Click a line or one of the 16 numbered slots. The orange line follows the selected slot on the displayed source.
+- **Map** shows original frequency tracks on a log scale. Click a line or one of the 64 numbered slots across four pages. The orange line follows the selected slot on the displayed source.
 - Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
 - **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
 - **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
@@ -122,6 +139,8 @@ python3 tests/fixture.py && ./smoke
 python3 tests/fixture.py sweep && ./smoke sweep
 g++ -I"$YSFX/include" tests/vibrato.cpp "$YSFX/build/libysfx.a" -lpthread -o vibrato
 python3 tests/fixture.py vibrato && ./vibrato
+python3 tests/bank_fixture.py
+g++ -I"$YSFX/include" tests/bank.cpp "$YSFX/build/libysfx.a" -lpthread -o banktest && ./banktest
 g++ -I"$YSFX/include" tests/audio.cpp "$YSFX/build/libysfx.a" -lpthread -o audio
 ./audio
 ```
