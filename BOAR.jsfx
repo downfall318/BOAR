@@ -719,12 +719,17 @@ ai=65;loop(192,
 );
 // Override only the three shared ramps. Never write host parameters.
 trial=previewPair;
-browser && hearLive && trial && solo==trial && selected+1==trial && time_precise()-previewStamp<0.6 ? (
+trying=browser && hearLive && trial && solo==trial && selected+1==trial && previewSide==editB && time_precise()-previewStamp<0.6;
+trying ? (
+  lastTrial!=trial || lastPitch!=previewPitch || lastGain!=previewGain || lastQ!=previewQ ? testBurst=1;
+  lastPitch=previewPitch;lastGain=previewGain;lastQ=previewQ;
   ap=50000+4*(trial-1);
   ap[1]=ap[3]=previewPitch;ap[2]=samplesblock;
   ap[257]=ap[259]=previewGain;ap[258]=samplesblock;
   ap[513]=ap[515]=previewQ;ap[514]=samplesblock;
 );
+lastTrial=trying ? trial : 0;
+!trying ? testBurst=0;
 blockoff=0;
 attackCoef=1-exp(-1000/(srate*slider41));
 releaseCoef=1-exp(-1000/(srate*slider42));
@@ -951,6 +956,12 @@ step<=0 ? (
       fixed=maMode || tuning[2*i]==1;
       skipped=flags[i] || flags[128+i];
     );
+    // Preview silent slots without changing the map or persistent mute flags.
+    trying && trial==i+1 && bank==previewSide ? (
+      skipped=0;
+      ma[]<=0 ? ma[]=110*(1+(bank ? bi : i));
+      ma[1]<=0 ? ma[1]=1;
+    );
     skipped ? (ma[]=0;ma[1]=0;);
     hz=ma[]; amp=ma[1]; pitchEdit=ma[2]; gainEdit=ma[3]; qEdit=ma[4];
     muted=solo ? solo!=i+1 : (!browser && i>=slider9);
@@ -1054,6 +1065,13 @@ xp[8]==3 ? (
   );
 );
 
+// The actual exciter takes priority, including on the first sample of playback.
+testBurst>0 ? (
+  max(abs(xinL),abs(xinR))>0.00001 || noise>0 || stringN>0 && abs(pluck)>0.00001 ? testBurst=0 : (
+    exc+=0.065*testBurst*(rand(2)-1);
+    testBurst=max(0,testBurst-1/(0.45*srate));
+  );
+);
 tracePeak=max(tracePeak,max(abs(xinL+exc+pluck),abs(xinR+exc+pluck)));
 traceCounter+=1;
 traceCounter>=srate/240 ? (
@@ -1248,7 +1266,7 @@ browser ? (
   button(485,60,55,"Sine",!hearLive) ? hearLive=0;
   button(545,60,105,"Restore all",0) ? (clearbank(editB);needMark=0;);
   ink(0.9,0.95,1);
-  label(10,88,pointFocus ? "Enter 0 to 1 (six decimals). Enter applies, Esc cancels, Backspace deletes." : needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
+  label(10,88,pointFocus ? "Enter 0 to 1 (six decimals). Enter applies, Esc cancels, Backspace deletes." : previewPair ? "Try: silent input triggers a short noise burst on each change. Empty slots use 110 Hz x slot number." : needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
   gw=(gfx_w-20)/8; gh=max(24,(gfx_h-169)/8);
   gi=shown=0;loop(64,
     !gf[gi] ? (
