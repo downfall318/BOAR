@@ -1,8 +1,10 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.1.0 | MIT | downfall318/BOAR
+// v2.2.0 | MIT | downfall318/BOAR
+options:gmem=BOAR_Excitation_v1
+import shared/excitation.jsfx-inc
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,7,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Vocal setup A}>Action
+slider2:0<0,8,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Vocal setup A,Load excitation WAV}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -60,13 +62,32 @@ slider55:0<-5,5,0.01>CC to Q (octaves)
 slider56:0<-100,100,0.1>Wheel to position (%)
 slider57:0<-100,100,0.1>Wheel to morph (%)
 slider58:0<0,2,1{Standard,Vocal detail,Super resolution}>Analysis for next import
-slider59:0<0,1,1{A,B}>Drop destination
+slider59:0<0,33,1{A,B,A link 1,B link 1,A link 2,B link 2,A link 3,B link 3,A link 4,B link 4,A link 5,B link 5,A link 6,B link 6,A link 7,B link 7,A link 8,B link 8,A link 9,B link 9,A link 10,B link 10,A link 11,B link 11,A link 12,B link 12,A link 13,B link 13,A link 14,B link 14,A link 15,B link 15,A link 16,B link 16}>Drop destination and link
 slider60:0<0,2,1{Live resonators,Listen to map,Live plus map}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
 slider63:0<-18,18,0.1>Overtone band (dB)
 slider64:0<0,1,1{Full bank,Band only}>Overtone solo
 @init
+xp=22000;trace=23000;wave=7400000;
+ex_defaults(xp);ex_reset();
+function loadexc(h) local(n,ch,sr,j,k,len)(
+  xerror=1;
+  h>=0 ? (
+    file_riff(h,ch,sr);
+    (ch==1 || ch==2) && sr>0 ? (
+      len=floor(file_avail(h)/ch);
+      n=min(980000,len);
+      n>1 ? (
+        j=floor(file_mem(h,audio,n*ch)/ch);
+        j>1 ? (
+          k=0;loop(j,wave[k]=ch==1 ? audio[k] : (audio[2*k]+audio[2*k+1])*0.5;k+=1;);
+          waveN=j;waveRate=sr;waveAt=0;xp[8]=3;xerror=j<len ? 2 : 0;
+        );
+      );
+    );file_close(h);
+  );
+);
 body=31000; stringbuf=98304;
 function factoryBody()(
   memset(body,0,16); body[1]=0.75; body[2]=0.35; body[3]=1;
@@ -160,7 +181,7 @@ function startanalysis(handle) local(ch,sr,n)(
       fftN=detail==2 ? 8192 : 4096;
       window=detail==2 ? min(8192,2*floor(sr*0.0425)) : detail ? min(4096,2*floor(sr*0.0225)) : 4096;
       hop=floor(sr*0.02);
-      n=min(file_avail(handle),min(3801088,1024*hop*ch));
+      n=min(file_avail(handle),min(waveN ? 2812480 : 3801088,1024*hop*ch));
       shortened=n<file_avail(handle);
       samples=floor(file_mem(handle,audio,n)/ch);
       samples>=64 ? (
@@ -252,7 +273,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
+  waveAt=sendSettings=xerror=0;ex_reset();pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -293,6 +314,13 @@ spanVersion==1 ? (file_var(0,aspan); file_var(0,bspan);)
 
 bodyVersion=1;file_var(0,bodyVersion);
 bodyVersion==1 ? file_mem(0,body,16) : factoryBody();
+
+xversion=1;file_var(0,xversion);
+xversion==1 ? (
+  file_mem(0,xp,9);file_var(0,waveN);file_var(0,waveRate);
+  waveN=clamp(floor(waveN),0,980000);
+  waveN ? file_mem(0,wave,waveN);
+) : (ex_defaults(xp);xp[8]=waveN=0;);
 
 @slider
 slider_show(slider60,slider37==0 || slider37==4);
@@ -363,8 +391,9 @@ slider_show(slider21,showPage);
 slider_show(slider22,showPage);
 slider_show(slider25,showPage);
 slider_show(slider36,showPage);
+slider2==8 ? (busy ? xerror=3 : loadexc(file_open(slider1)););
 slider2==7 ? (
-  slider58=1;slider59=0;slider3=0;slider4=0;slider5=1;slider6=0;
+  slider58=1;slider59=2*floor(slider59/2);slider3=0;slider4=0;slider5=1;slider6=0;
   slider7=0;slider8=100;slider15=3;slider16=0;slider24=0;
   slider26=0;slider28=0;slider31=0;clockpos=0;
   sliderchange(-1);
@@ -380,6 +409,10 @@ slider2!=0 ? (slider2=0; sliderchange(slider2););
 blockoff=0;
 attackCoef=1-exp(-1000/(srate*slider41));
 releaseCoef=1-exp(-1000/(srate*slider42));
+pendingDrop==3 ? (
+  busy ? xerror=3 : loadexc(file_open(#droppedPath));
+  pendingDrop=0;
+);
 pendingDrop ? (
   startanalysis(file_open(#droppedPath));
   pendingDrop=0;
@@ -391,7 +424,31 @@ playing && !wasplaying ? clockpos=0;
 (wasplaying && !playing) || prevEnable!=slider47 || prevChannel!=slider48 ? panic();
 prevCC!=slider52 ? ccval=0;
 prevCC=slider52; prevEnable=slider47; prevChannel=slider48;
+playing && !wasplaying ? waveAt=0;
 wasplaying=playing;
+linkid=floor(slider59/2);busptr=512*linkid;
+busptr!=priorBus ? (age=srate;lastPulse=gmem[busptr];priorBus=busptr;);
+busptr && lastPulse!=gmem[busptr] ? (age=0;lastPulse=gmem[busptr];) : age+=samplesblock;
+linked=busptr && age<srate*0.25;
+linked && !wasLinked ? (
+  xi=0;loop(8,xp[xi]=gmem[busptr+16+xi];xi+=1;);
+);
+wasLinked=linked;
+ex_prepare(xp);
+xi=0;loop(8,
+  xhz=voices[xi*48+9];
+  ex_tune(xi,xhz,xp[2]);
+  busptr ? gmem[busptr+48+xi]=cfg[xi*16+12]>0 ? xhz : 0;
+  xi+=1;
+);
+busptr ? (
+  gmem[busptr+2]+=1;
+  linked && sendSettings ? (
+    xi=0;loop(8,gmem[busptr+32+xi]=xp[xi];xi+=1;);
+    gmem[busptr+1]+=1;
+  );
+);
+sendSettings=0;
 // Relay every message immediately. Queue only performance controls.
 readEvent=writeEvent=events;
 overflow=0;
@@ -577,8 +634,27 @@ stringN>0 ? (
     pluck=body[7]*(stringbuf[stringPos]*(1-body[2]*0.5)+stringbuf[nextPos]*body[2]*0.5);
   stringbuf[stringPos]=pluck;stringPos=nextPos;pluck*=body[6]*0.2;
 );
-filtL+=cutoff*(spl0*drive+exc+pluck-filtL);
-filtR+=cutoff*(spl1*drive+exc+pluck-filtR);
+// The linked extractor is upstream. Never route its audio through shared RAM.
+xinL=spl0;xinR=spl1;
+xp[8]==1 && !linked ? (
+  ex_process(xp,xinL,xinR);xinL=exL;xinR=exR;
+) : xp[8]==2 ? (xinL=xinR=0;) :
+xp[8]==3 ? (
+  xinL=xinR=0;
+  waveN>1 ? (
+    wi=floor(waveAt); wf=waveAt-wi;
+    xinL=xinR=wave[wi]+wf*(wave[(wi+1)%waveN]-wave[wi]);
+    waveAt+=waveRate/srate;waveAt>=waveN ? waveAt=waveAt%waveN;
+  );
+);
+
+tracePeak=max(tracePeak,max(abs(xinL+exc+pluck),abs(xinR+exc+pluck)));
+traceCounter+=1;
+traceCounter>=srate/240 ? (
+  trace[traceIndex]=tracePeak;traceIndex=(traceIndex+1)%256;tracePeak=traceCounter=0;
+);
+filtL+=cutoff*(xinL*drive+exc+pluck-filtL);
+filtR+=cutoff*(xinR*drive+exc+pluck-filtR);
 left=filtL;right=filtR;
 body[4]>0 ? (
   left/=sqrt(1+body[4]*100*left*left);
@@ -641,12 +717,12 @@ outL=outL*(1-listenMix)+toneSum*toneMix*toneLevel;
 outR=outR*(1-listenMix)+toneSum*toneMix*toneLevel;
 outL*=gain; outR*=gain;
 slider25 ? (outL/=sqrt(1+outL*outL); outR/=sqrt(1+outR*outR););
-spl0+=(outL-spl0)*wet+pluck*(1-wet); spl1+=(outR-spl1)*wet+pluck*(1-wet);
+spl0=(xinL+pluck)*(1-wet)+outL*wet; spl1=(xinR+pluck)*(1-wet)+outR*wet;
 
 @gfx 820 380
 !pendingDrop && gfx_getdropfile(0,#droppedPath) ? (
   gfx_getdropfile(-1);
-  pendingDrop=1+slider59;
+  pendingDrop=lane==7 && !browser ? 3 : 1+(slider59&1);
 );
 // GUI variables are prefixed to avoid sharing DSP scratch registers.
 function ink(r,g,b)(gfx_set(r,g,b,1););
@@ -679,7 +755,7 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   2.1");
+ink(0.35,0.86,0.73); label(10,8,"BOAR   /   2.2");
 !bframes ? editB=0;
 button(480,4,65,"Edit A",!editB) ? editB=0;
 bframes ? (
@@ -696,7 +772,7 @@ status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No usable peaks - previous map retained");
 label(125,8,#info);
-gfx_w>785 ? label(695,8,slider59 ? "Drop WAV: B" : "Drop WAV: A");
+gfx_w>785 ? label(695,8,(slider59&1) ? "Drop WAV: B" : "Drop WAV: A");
 slider38 ? (
   ink(0.14,0.19,0.24);gfx_rect(10,28,gfx_w-20,3);
   ink(1,0.68,0.29);gfx_rect(10,28,(gfx_w-20)*response,3);
@@ -758,13 +834,45 @@ control(5,10+4*gw,"Pitch st",gc+4,-36,36,0);
 button(481,59,51,"Map",lane==3) ? lane=3;
 button(532,59,80,"Sequence",lane==4) ? lane=4;
 button(605,59,58,"Morph",lane==5) ? lane=5;
-button(665,59,62,"Body",lane==6) ? lane=6;
+button(665,59,60,"Body",lane==6) ? lane=6;
+button(727,59,88,"Excitation",lane==7) ? lane=7;
 gwidth=max(1,gfx_w-20); gh=max(10,gfx_h-173-(bframes ? 61 : 0));
 ink(0.08,0.12,0.16); gfx_rect(10,137,gwidth,gh);
 ink(0.18,0.24,0.29);
 gi=0; loop(9,gfx_line(10+gi*gwidth/8,137,10+gi*gwidth/8,137+gh);gi+=1;);
 gfx_line(10,137+gh/2,10+gwidth,137+gh/2);
-lane==6 ? (
+lane==7 ? (
+  button(10,137,96,"External",xp[8]==0) ? xp[8]=0;
+  button(106,137,108,"Extract",xp[8]==1) ? xp[8]=1;
+  button(214,137,85,"String",xp[8]==2) ? (xp[8]=2;pluckNow=1;);
+  button(299,137,115,"Loop WAV",xp[8]==3) ? (xp[8]=3;waveAt=0;);
+  sprintf(#link,"Link %d  %s",linkid,linked ? "Extractor active" : "No signal from extractor");
+  label(420,141,#link);
+  button(10,164,72,"LPC",xp[]==0) ? xp[]=0;
+  button(82,164,96,"Whiten",xp[]==1) ? xp[]=1;
+  button(178,164,94,"Modal",xp[]==2) ? xp[]=2;
+  button(275,164,106,"Excitation",xp[5]==0) ? xp[5]=0;
+  button(381,164,84,"Original",xp[5]==1) ? xp[5]=1;
+  button(465,164,89,"Removed",xp[5]==2) ? xp[5]=2;
+  button(554,164,81,"Match",xp[7]) ? xp[7]=!xp[7];
+  button(635,164,81,"Pull",0) && linked ? (
+    gi=0;loop(8,xp[gi]=gmem[busptr+16+gi];gi+=1;);
+  );
+  button(716,164,91,"Apply",0) && linked ? sendSettings=1;
+  w3=(gfx_w-40)/3;
+  strip(30,10,192,w3,"Strength",xp+1,0,1);
+  strip(31,20+w3,192,w3,"Detail",xp+2,0,1);
+  strip(32,30+2*w3,192,w3,"Preserve attacks",xp+3,0,1);
+  strip(33,10,220,w3,"Texture",xp+4,0,1);
+  strip(34,20+w3,220,w3,"Trim dB",xp+6,-36,18);
+  button(30+2*w3,220,w3,"Clear WAV",0) ? (waveN=0;xp[8]=0;xerror=0;);
+  ink(0.35,0.86,0.73);
+  gi=0;loop(256,
+    gx=10+gi*(gfx_w-20)/256;gy=min(1,trace[(traceIndex+gi)%256])*30;
+    gfx_line(gx,283-gy,gx,283+gy);gi+=1;
+  );
+  label(10,321,xerror==1 ? "Could not open mono/stereo WAV" : xerror==2 ? "WAV truncated at 980000 frames" : xerror==3 ? "Finish map analysis before dropping a WAV" : "Drop one excitation WAV here. Use External after a sampler. Wet 0% monitors the source.");
+) : lane==6 ? (
   bwg=(gfx_w-100)/5;
   ink(1,1,1);label(10,141,"Bank");
   button(10,164,77,"Inherit",!gc[14]) ? gc[14]=0;
@@ -850,7 +958,7 @@ gseq ? strcpy(#hint,"Draw sample position over project time   /   Enable Project
 lane==5 ? strcpy(#hint,"A at bottom, B at top    |    Set Morph motion to Drawn    |    Right-click to reset");
 label(10,gh+145,#hint);
 );
-bframes && lane!=6 ? (
+bframes && lane<6 ? (
   gy=gh+169; gx=(gfx_w-20)/16;
   gi=bpage*16; loop(16,
     sprintf(#to,"B%02d",gi+1);
