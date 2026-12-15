@@ -194,6 +194,8 @@ Both maps must be loaded. Under **Controls → Crossfade**, choose a motion sour
 
 **Motion depth** blends from the manual slider value at 0% to the full motion at 100%. A pinned pair ignores motion until you click Follow. **Mode phase spread** offsets each pair's clock. This is independent of Time dispersion, which changes where each pair reads its sample.
 
+**Free** runs while BOAR processes audio. **Project** follows project seconds relative to Project anchor, including after seeking. Freeze holds automatic crossfade phase as well as map traversal. Releasing it in Project mode rejoins the current project time. The position Sequence and Crossfade curve have separate periods. Try 16 and 37 seconds for slowly changing combinations.
+
 ## Try a plucked instrument
 
 Load BOAR on a track with processing active. On a fresh instance the A demo works immediately. Exit Audition, choose **Body** beside Fade and click **Pluck**. For a starting patch set Modes to 8, Sharpness to 16, Wet to 55% and Rate to 0.05. Choose Bandpass on the Bank row and try another pluck. Keep the Audition slider on Live resonators. Map tones bypass the body.
