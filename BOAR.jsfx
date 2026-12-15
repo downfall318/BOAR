@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.7.0 | MIT | downfall318/BOAR
+// v2.7.1 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -525,6 +525,22 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
   );
 );
 
+// Shared by @block and @sample. Keep both helpers in @init.
+// Native arrange envelopes. Track the next inflection of each ramp in this block.
+// [previous time, previous normalized value, next time, next value]
+function nextRamp(ptr,num) local(t,y)(
+  t=slider_next_chg(num,y);
+  ptr[2]=t>ptr[] ? t : samplesblock;
+  ptr[3]=t>ptr[] ? y : ptr[1];
+);
+function laneValue(num,t) local(ptr)(
+  ptr=50000+4*(num-65);
+  while(t>=ptr[2] && ptr[2]<samplesblock)(
+    ptr[]=ptr[2];ptr[1]=ptr[3];nextRamp(ptr,num);
+  );
+  clamp(ptr[1]+(ptr[3]-ptr[1])*(t-ptr[])/max(1,ptr[2]-ptr[]),0,1)-0.5;
+);
+
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
@@ -691,20 +707,6 @@ slider2!=0 ? (slider2=0; sliderchange(slider2););
 manualRequest ? (
   !busy ? manualBank(manualRequest-1);
   manualRequest=0;
-);
-// Native arrange envelopes. Track the next inflection of each ramp in this block.
-// [previous time, previous normalized value, next time, next value]
-function nextRamp(ptr,num) local(t,y)(
-  t=slider_next_chg(num,y);
-  ptr[2]=t>ptr[] ? t : samplesblock;
-  ptr[3]=t>ptr[] ? y : ptr[1];
-);
-function laneValue(num,t) local(ptr)(
-  ptr=50000+4*(num-65);
-  while(t>=ptr[2] && ptr[2]<samplesblock)(
-    ptr[]=ptr[2];ptr[1]=ptr[3];nextRamp(ptr,num);
-  );
-  clamp(ptr[1]+(ptr[3]-ptr[1])*(t-ptr[])/max(1,ptr[2]-ptr[]),0,1)-0.5;
 );
 ai=65;loop(192,
   ap=50000+4*(ai-65);ap[]=0;ap[1]=hasLanes ? slider(ai) : 0.5;
