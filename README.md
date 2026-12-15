@@ -1,6 +1,14 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.8.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.9.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+
+## Mix and sample dynamics
+
+Under **Levels and transitions**, set **Dry** and **Wet** independently from 0 to 100%. Negative Dry (default −1) follows 100% minus Wet for the original crossfade. Check Dry when reopening older projects because some may recall reserved parameter 63 as zero. Audition bypasses both levels for full wet monitoring.
+
+BOAR itself accepts global automation and has hidden post-morph Pitch, Strength and Q parameters per pair. The companion controls A and B independently before morphing.
+
+Analysis already measures each peak over time. Choose **Resonators → Balance → Absolute** and **Strength contrast 1** to follow those amplitudes relative to the strongest peak in each map. This measures spectral level, including the original excitation. It cannot isolate the physical gain of a resonator from a single recording.
 
 ## Add waves to an existing envelope
 
@@ -98,7 +106,7 @@ Open **Excitation** beside Body with the audition grid closed. Allow about 820 �
 | String | Silence track input and trigger the Body string. |
 | Loop WAV | Drop a mono/stereo WAV onto the Excitation panel or choose Action → Load excitation WAV. |
 
-The preview shows a rolling peak envelope. Wet 0% monitors the source, including a triggered string. Turn off Noise exciter and MIDI string when isolating a source. Loop WAV is a fixed-speed, mono audition loop, downmixed from up to 980,000 source frames and saved with the project. It restarts with transport playback. Use an external sampler for MIDI pitching and polyphony. Clear WAV removes only this loop.
+The preview shows a rolling peak envelope. Dry 100% and Wet 0% monitor the source, including a triggered string. Turn off Noise exciter and MIDI string when isolating a source. Loop WAV is a fixed-speed, mono audition loop, downmixed from up to 980,000 source frames and saved with the project. It restarts with transport playback. Use an external sampler for MIDI pitching and polyphony. Clear WAV removes only this loop.
 
 ### Extraction methods
 
@@ -132,7 +140,7 @@ The string uses an integer delay and a damping filter, so tuning is approximate.
 
 Select **Action → Super setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
 
-Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding morph automation and pinned blends. Map tones start automatically. Toggle to Live input to hear the filters driven by your track.
+Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding morph automation and pinned blends. **Wet** starts automatically and plays the actual resonators. Supply track audio, a loop, a pluck or noise. **Sine** plays reference tones even without input. **Mute bank** silences all slots in the selected bank and ends solo. Right-click tiles to enable any combination or press **Unmute**. These mutes persist after leaving Audition and do not remove tracks or clear marks.
 
 - Click one tile and press **Keep solo** to retain only that slot. For several, Shift-click tiles to mark them green and press **Keep marked**. Marks take precedence over solo.
 - The grid closes gaps and keeps the original numbers. The count shows how many slots remain. Removed tracks disappear from Map and no longer contribute to that source during morphing. Keep leaves the global Modes setting unchanged. Set it to 64 to hear high-numbered slots outside Audition.
