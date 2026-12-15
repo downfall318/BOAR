@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.5.0 | MIT | downfall318/BOAR
+// v2.6.0 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -730,8 +730,22 @@ sendSettings=0;
 // Relay every message immediately. Queue only performance controls.
 readEvent=writeEvent=events;
 overflow=0;
-while(midirecv(moff,msg,da,dbb))(
-  midisend(moff,msg,da,dbb);
+// Per-source offsets reset every block, including on companion bypass.
+autoBase=51000;packet=52000;memset(autoBase,0,512);
+while((mlen=midirecv_buf(moff,packet,1544))>0)(
+  mlen>=14 && (mlen-8)%6==0 && packet[]==240 && packet[1]==125 &&
+  packet[2]==66 && packet[3]==79 && packet[4]==65 && packet[5]==82 &&
+  packet[6]==1 && packet[mlen-1]==247 ? (
+    rec=packet+7;
+    loop((mlen-8)/6,
+      dest=autoBase+2*((rec[]&127)+128*(rec[1]&1));
+      dest[]=(rec[2]+128*rec[3]-8192)*24/8191;
+      dest[1]=((rec[4]+128*rec[5]-8192)*24/8191-dest[])/max(1,samplesblock-1);
+      rec+=6;
+    );
+  ) : (
+  midisend_buf(moff,packet,mlen);
+  msg=packet[];da=packet[1];dbb=packet[2];
   kind=msg&240;
   slider47 && (msg&15)==slider48-1 && (kind==128 || kind==144 || kind==176 || kind==224) ? (
     writeEvent<events+16384 ? (
@@ -739,10 +753,15 @@ while(midirecv(moff,msg,da,dbb))(
       writeEvent+=4;
     ) : overflow=1;
   );
+  );
 );
 overflow ? (panic(); writeEvent=events;);
 
 @sample
+function sourceLane(index) local(ptr)(
+  ptr=autoBase+2*index;
+  ptr[]+blockoff*ptr[1];
+);
 function wanderpoint(k)(
   wrap(sin(k*12.9898+78.233)*43758.5453);
 );
@@ -847,7 +866,7 @@ step<=0 ? (
     bi=partner(i);
     drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
     modulation=slider10+midiShift+response*slider45+drift;
-    ma[]=tuned(ma,0,i,modulation);
+    ma[]=tuned(ma,0,i,modulation)*2^(sourceLane(4*i)/12); ma[3]+=sourceLane(4*i+1);
     fixed=tuning[2*i]==1;
     skipA=flags[i] || flags[128+i];
     skipB=flags[192+bi] || flags[320+bi];
@@ -864,7 +883,7 @@ step<=0 ? (
     c[10]=blend; c[11]=wrap(mt);
     bframes && blend>0 ? (
       readmap(secondary,bframes,c[9]*bspan,bpeak,partner(i),mb);
-      mb[]=tuned(mb,1,bi,modulation);
+      mb[]=tuned(mb,1,bi,modulation)*2^(sourceLane(4*bi+2)/12); mb[3]+=sourceLane(4*bi+2+1);
       skipB ? (mb[]=0;mb[1]=0;);
       blend>=1 || amp<=0 ? fixed=secondTune[2*bi]==1 :
         mb[1]>0 ? fixed=fixed && secondTune[2*bi]==1;
