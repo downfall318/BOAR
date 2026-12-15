@@ -1120,7 +1120,31 @@ function button(x,y,w,s,on)(
   ink(0.92,0.96,0.97); label(x+6,y+4,s);
   gpress && hit(x,y,w-3,23);
 );
-// Shared clipboard mailbox in the unused link-zero area.
+// Edit normalized point values locally. Commit on Enter only.
+function pointKey(k) local(n,digit)(
+  n=strlen(#pointText);
+  digit=k-48;
+  pointInvalid && k==8 ? (
+    pointInvalid=pointDot=0;strcpy(#pointText,"");n=0;
+  );
+  k==27 ? pointFocus=0 :
+  k==13 || k==10 ? (
+    !pointInvalid && n && match("%f",#pointText,pointNumber) ? (
+      pointNumber=floor(pointNumber*1000000+0.5)/1000000;
+      pointFocus==81 ? previewPitch=pointNumber :
+        pointFocus==82 ? previewGain=pointNumber : previewQ=pointNumber;
+      pointFocus=0;
+    );
+  ) : k==8 ? (
+    n ? (str_setlen(#pointText,n-1);pointDot>n-1 ? pointDot=0;);
+  ) : (k==46 || k==44) && !pointDot ? (
+    !n ? strcpy(#pointText,"0");
+    strcat(#pointText,".");pointDot=strlen(#pointText);
+  ) : digit>=0 && digit<=9 && ((!n && digit<=1) ||
+      (pointDot && n-pointDot<6 && (str_getchar(#pointText,0)==48 || !digit))) ? (
+    str_setchar(#pointText,n,k);
+  ) : (digit>=0 && digit<=9) || k==46 || k==44 || k==45 ? pointInvalid=1;
+);
 function trialBar(id,x,y,w,title,val) local(out)(
   gpress && hit(x,y,w-4,24) ? gdrag=id;
   gdrag==id && gdown ? val=floor(1000000*clamp((mouse_x-x)/(w-4),0,1)+0.5)/1000000;
@@ -1131,11 +1155,12 @@ function trialBar(id,x,y,w,title,val) local(out)(
   id==83 ? sprintf(#trialText,"Q  x%.3f",2^(8*(val-0.5))) :
     sprintf(#trialText,"%s  %.3f",title,48*(val-0.5));
   label(x+5,y+4,#trialText);
-  sprintf(#trialText,"Copy  %.6f",val);
-  button(x,y+26,w,#trialText,0) ? (
-    gmem[100]=val;gmem[101]+=1;
-    copyUntil=time_precise()+2;
+  gpress && hit(x,y+26,w-4,23) ? (
+    pointFocus=id;pointInvalid=pointDot=0;strcpy(#pointText,"");
   );
+  pointFocus==id && pointInvalid ? strcpy(#trialText,"Backspace to retry") : pointFocus==id ? sprintf(#trialText,"Point  %s_",#pointText) :
+    sprintf(#trialText,"Point  %.6f",val);
+  button(x,y+26,w,#trialText,pointFocus==id);
   val;
 );
 function control(id,x,s,ptr,mn,mx,def) local(z)(
@@ -1159,6 +1184,10 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
+gpress || gright || !browser || !previewPair ? pointFocus=0;
+while((pointChar=gfx_getchar())>0)(
+  pointFocus ? pointKey(pointChar);
+);
 gpress && hit(6,3,113,24) ? (
   mutedAll ? mutedAll=0 : (killPending=1;mutedAll=1;);
 );
@@ -1215,7 +1244,7 @@ browser ? (
   button(485,60,55,"Sine",!hearLive) ? hearLive=0;
   button(545,60,105,"Restore all",0) ? (clearbank(editB);needMark=0;);
   ink(0.9,0.95,1);
-  label(10,88,copyUntil>time_precise() ? (gmem[102]==gmem[101] ? "Clipboard request handled" : "Run BOAR Copy to collect the value") : needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
+  label(10,88,pointFocus ? "Enter 0 to 1 (six decimals). Enter applies, Esc cancels, Backspace deletes." : needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
   gw=(gfx_w-20)/8; gh=max(24,(gfx_h-169)/8);
   gi=shown=0;loop(64,
     !gf[gi] ? (
@@ -1258,7 +1287,7 @@ browser ? (
     previewGain=trialBar(82,115+gw,gy,gw,"Strength dB",previewGain);
     previewQ=trialBar(83,115+2*gw,gy,gw,"Q",previewQ);
     previewStamp=time_precise();
-  ) : label(118,gy+4,"Try shared Pitch, Strength and Q on a wet solo. Run BOAR Copy for clipboard.");
+  ) : label(118,gy+4,"Try shared Pitch, Strength and Q on a wet solo. Click Point to type a value.");
   button(650,60,96,"Mute bank",0) ? (memset(gf+128,1,64);solo=0;);
 ) : (
 previewPair=0;

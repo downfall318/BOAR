@@ -31,7 +31,6 @@ Copy only what you plan to use. All paths are relative to the same REAPER resour
 | --- | --- |
 | Automate pitch and strength separately for A and B | `Effects/BOAR/BOAR Automation.jsfx` |
 | Extract excitation upstream or render a residual WAV | `Effects/BOAR/BOAR Excitation Extractor.jsfx` |
-| Copy audition values to the clipboard | `Scripts/BOAR Copy.lua` |
 | Insert and pair the extractor automatically | `Scripts/BOAR Link.lua` |
 | Add sine, square or triangle shapes to automation points | `Scripts/BOAR Wave Menu.lua` |
 | Choose recordings from the **Source WAV** dropdown | Create `Data/BOAR/` and put mono or stereo WAVs there. Drag-and-drop also works without this folder. |
@@ -246,9 +245,9 @@ Open **Tuning**, select a reference slot and set its mode and value. Select **Ed
 
 ## Audition a Trim value
 
-1. Load **BOAR Copy.lua** as described under Optional files and run it once per session. It stays active until terminated. SWS enables automatic clipboard copying. Without SWS, select the number in the dialog and copy it manually.
-2. Play your input, open **Audition**, select a tile and click **Try 01** (the number follows the shared pair). This solos the wet resonator in the bank you hear. Drag Pitch, Strength or Q. Right-click a bar to center it or click **Neutral** for all three.
-3. Click **Copy** under one bar. In Trim/Read, open the matching **BOAR 01 Pitch**, **BOAR 01 Strength** or **BOAR 01 Q** envelope on the main effect. Edit a point and paste the number into its value field. Repeat for each change you want to keep.
+1. Play your input, open **Audition**, select a tile and click **Try 01** (the number follows the shared pair). This solos the wet resonator in the bank you hear. Drag Pitch, Strength or Q. Right-click a bar to center it or click **Neutral** for all three.
+2. Read **Point** below each bar, or click the field and type a normalized value from 0 to 1 with up to six decimal places. Enter applies it to the preview. Backspace removes a digit and Esc cancels. No script or extension is required.
+3. In Trim/Read, open the matching **BOAR 01 Pitch**, **BOAR 01 Strength** or **BOAR 01 Q** envelope on the main effect. Edit a point and type the displayed number into its value field. Repeat for each change you want to keep.
 4. Click **Stop** to hear the envelopes again. End solo and close Audition for the mix. Preview never writes automation. Keep the editor open while trying settings.
 
 The three controls temporarily replace the shared pair's envelope values, starting from their current settings. Both paired voices receive these values in normal playback, even if B is remapped. Use the number on Try. The companion's A/B envelopes have different targets. A value of 0.5 is neutral. Pitch spans ±24 semitones, Strength ±24 dB and Q ×1/16 to ×16. Live map movement, source automation and filter limits still matter. For example, 0.75 on Pitch doubles the current frequency, including a frequency set by absolute automation.
