@@ -24,8 +24,10 @@ int main(){
  auto state=ysfx_save_state(f);click(60,145);assert(fabs(click()-higher)<.01);
  assert(ysfx_load_state(f,state));assert(fabs(click()-moved)<.01);
  set(2,6);set(28,100);set(4,0);
- assert(fabs(click()-300*exp(.025))<.1);
- click(570,12);click(155,145);click(280,290);assert(v("changed")==64);
+ assert(fabs(click()-165*exp(.025))<.1);
+ set(28,0);assert(fabs(click()-300)<.1);
+ set(28,100);
+ click(570,12);click(155,145);click(600,227);click(280,290);assert(v("changed")==64);
  click(220,44);assert(fabs(v("gcenter")-165*1.775)<1);
  assert(fabs(v("bulkHz")-300)<.1);
  click(435,290);assert(fabs(v("bulkHz")-300*1.775)<.2);
@@ -33,5 +35,18 @@ int main(){
  click(440,290);click(795,44);click(440,290);
  assert(fabs(v("bulkHz")-300)<.1);
  click(50,145);click(150,290);assert(fabs(click()-165*exp(.025))<.1);
+ // Distinct absolute targets must survive the blend, mute and reload.
+ click(170,44);click(155,145);click(705,227);assert(fabs(click()-440)<.1);
+ click(500,12);click(155,145);click(600,227);click(420,290);
+ assert(fabs(click()-440)<.1);
+ set(28,50);assert(fabs(click()-sqrt(300*440))<.1);
+ click(35,65);set(28,100);assert(fabs(click()-440)<.1&&v("liveCount")==1);
+ set(28,0);click();assert(v("liveCount")==0);
+ click(35,65);assert(fabs(click()-300)<.1);
+ auto pair=ysfx_save_state(f);click(705,227);
+ assert(ysfx_load_state(f,pair));assert(fabs(click()-300)<.1);
+ set(28,100);assert(fabs(click()-440)<.1);
+ set(2,2);assert(fabs(click()-440)<.1);
+ ysfx_state_free(pair);
  ysfx_state_free(state);ysfx_free(f);ysfx_config_free(c);
 }
