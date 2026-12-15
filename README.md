@@ -1,6 +1,17 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.7.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.7.1 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+
+## Add waves to an existing envelope
+
+Keep the three **BOAR Add** Lua files together with their **shared/boar_envelope.lua** subfolder. In REAPER open **Actions → Show action list → New action → Load ReaScript** and load the three top-level scripts. Assign shortcuts or toolbar buttons for **Add Sine**, **Add Square** and **Add Triangle**. No JSFX update is needed for an existing 2.7.1 installation.
+
+1. Click the BOAR Automation pitch or strength envelope lane in the arrange view. Make a time selection. Trim/Read is fine.
+2. Run one shape action. Match the unit to the slot's bottom Tuning row. Use **st** for Offset, **Hz** for Hz, **MIDI** for MIDI note numbers, or **dB** for Strength. The script cannot read the slot's mode.
+3. Set depth, cycles across the selection, starting phase in degrees, fade at each end as a percentage of the selection, and points per cycle. Negative depth inverts the shape. A fade of 10 eases in over the first 10% and out over the last 10%.
+4. Run another shape to layer it onto the result. Each pass is one undo step. For example, on a two-second MIDI pitch glide try **Add Sine** with `MIDI,0.25,10,0,10,128` for 5 Hz vibrato reaching ±25 cents. Add Triangle with `MIDI,1,1,0,0,128` for a slower pitch movement underneath.
+
+These actions sample the existing curve and write the sum as linear points. They keep original point times within the selection, approximate curved segments, and add tiny boundary guards where space permits. Save a copy for exact recovery of custom curves. The tools refuse out-of-range sums. They work on plain lanes or within one unpooled, unlooped item at default amplitude, baseline, rate and offset. Avoid selections across item edges. The older **Draw Wave** action below creates a new item when desired.
 
 ## Play without a recording
 
