@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v1.2.0 | MIT | downfall318/BOAR
+// v1.3.0 | MIT | downfall318/BOAR
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
 slider2:0<0,7,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Vocal setup A}>Action
@@ -64,6 +64,8 @@ slider59:0<0,1,1{A,B}>Drop destination
 slider60:0<0,2,1{Live resonators,Listen to map,Live plus map}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
+slider63:0<-18,18,0.1>Overtone band (dB)
+slider64:0<0,1,1{Full bank,Band only}>Overtone solo
 @init
 keys=7000; events=32768;
 function panic()(
@@ -199,7 +201,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
   // Reserve close matches before allocating newly appearing peaks.
   loop(3,
     i=0; loop(16,
-      peaks[i]>top*0.01 ? (
+      peaks[i]>top*(detail ? 0.001 : 0.01) ? (
         f=peaks[i+16]; best=k==2 ? 1000000000 : (k ? 0.145 : 0.035); slot=-1; j=0;
         loop(16,
           q=p+j*5;
@@ -274,6 +276,8 @@ spanVersion==1 ? (file_var(0,aspan); file_var(0,bspan);)
 slider_show(slider60,slider37==0 || slider37==4);
 slider_show(slider61,slider37==0 || slider37==4);
 slider_show(slider62,slider37==0 || slider37==4);
+slider_show(slider63,slider37==0 || slider37==4);
+slider_show(slider64,slider37==0 || slider37==4);
 slider_show(slider58,slider37==0 || slider37==4);
 slider_show(slider59,slider37==0 || slider37==4);
 showPage=slider37==6 || slider37==4;
@@ -495,7 +499,10 @@ step<=0 ? (
       v[7]=sqrt(2*(1-radius*radius));
     );
     // Full boost through 300 Hz, fading to zero at 600 Hz.
-    v[11]=amp*db(c[]+gainEdit+slider61*clamp(2-v[9]/300,0,1));
+    // Feather the edges as a partial moves into or out of the band.
+    bandLo=700; bandHi=1700;
+    band=clamp(min(10*(v[9]/bandLo-0.9),10*(1.1-v[9]/bandHi)),0,1);
+    v[11]=amp*(slider64 ? band : 1)*db(c[]+gainEdit+slider63*band+slider61*clamp(2-v[9]/300,0,1));
     norm+=amp*amp;
     v[12]=slider17*0.01*(wrap(i*0.618+0.5)*2-1);
     i+=1;
@@ -577,7 +584,7 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   1.2");
+ink(0.35,0.86,0.73); label(10,8,"BOAR   /   1.3");
 !bframes ? editB=0;
 button(480,4,65,"Edit A",!editB) ? editB=0;
 bframes ? (
