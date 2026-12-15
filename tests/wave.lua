@@ -3,7 +3,7 @@ local function noop() end
 local points,answer,param,warning
 reaper={
  GetSelectedTrack=function()return 1 end,TrackFX_GetCount=function()return 1 end,
- TrackFX_GetParamName=function()return true,"BOAR 01 Pitch" end,
+ TrackFX_GetParamName=function()return true,"BOAR A 01 Pitch" end,
  GetSet_LoopTimeRange=function()return 3,5 end,GetExtState=function()return "" end,
  GetUserInputs=function()return true,answer end,
  GetFXEnvelope=function(_,_,p) param=p;return 1 end,
@@ -20,14 +20,17 @@ reaper={
 local function generate(s)
  answer=s;warning=nil;dofile("BOAR Draw Wave.lua");assert(not warning,warning)
 end
-generate("1,1,Pitch,Sine,5,1,0,0,1,128")
-assert(param==64 and #points==129 and points[129][1]==4)
+generate("1,1,A Pitch,Sine,5,1,0,0,1,128")
+assert(param==0 and #points==129 and points[129][1]==4)
 assert(math.abs((points[33][2]-.5)*48-5)<1e-8)
 assert(math.abs((points[97][2]-.5)*48+5)<1e-8)
-generate("1,64,Q,Triangle,2,1,0,0,0,128")
+generate("1,64,B Strength,Triangle,12,1,0,0,0,128")
 assert(param==255 and points[2][2]==.75 and points[#points][1]==5)
 for _,s in ipairs({"square","saw","ramp"}) do
- generate("1,2,Strength,"..s..",6,2,45,-6,1,64")
- assert(param==129 and points[#points][1]==4)
+ generate("1,2,A Strength,"..s..",6,2,45,-6,1,64")
+ assert(param==5 and points[#points][1]==4)
 end
 print("All generator tests passed")
+
+generate("1,2,B Pitch,Sine,1,1,0,0,1,64")
+assert(param==6)
