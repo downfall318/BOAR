@@ -1,6 +1,12 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.2.1 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.2.2 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+
+## Emergency mute and body tuning
+
+Click the red **MUTE ALL** button at the top left, or select **Action → MUTE ALL**. This silences both outputs, including dry audio, clears ringing and held MIDI state, and stops the internal sources. Click **RESUME** to fade back in over 10 ms. Continuous sources can sound again immediately on resume. This is a temporary local mute. Other tracks, MIDI thru and downstream effects continue.
+
+Map frequencies are in Hz. Slot pitch and transpose are semitone offsets. For a stationary body choose Manual position, zero Drift, Note tracking and Pitch wheel range, disable Project sequence, Morph motion and input response, and clear position and morph modulation.
 
 ## Install or upgrade
 
