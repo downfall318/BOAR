@@ -4,12 +4,12 @@
 
 ## Add waves to an existing envelope
 
-Keep the three **BOAR Add** Lua files together with their **shared/boar_envelope.lua** subfolder. In REAPER open **Actions → Show action list → New action → Load ReaScript** and load the three top-level scripts. Assign shortcuts or toolbar buttons for **Add Sine**, **Add Square** and **Add Triangle**. No JSFX update is needed for an existing 2.7.1 installation.
+Load **BOAR Wave Menu.lua** in **Actions → Show action list → New action → Load ReaScript**. Assign one keyboard shortcut or toolbar button. This standalone file replaces the three Add scripts and their Lua helper. Existing JSFX installations work unchanged.
 
-1. Click the BOAR Automation pitch or strength envelope lane in the arrange view. Make a time selection. Trim/Read is fine.
-2. Run one shape action. Match the unit to the slot's bottom Tuning row. Use **st** for Offset, **Hz** for Hz, **MIDI** for MIDI note numbers, or **dB** for Strength. The script cannot read the slot's mode.
+1. Make a time selection and click the BOAR Automation pitch or strength envelope lane. Trim/Read is fine. With SWS installed, hovering an envelope in the arrange view also targets it.
+2. Run **BOAR Wave Menu**. Check the slot in the menu header and choose **Sine**, **Square** or **Triangle**. Escape cancels. Match the unit to the slot's bottom Tuning row. Use **st** for Offset, **Hz** for Hz, **MIDI** for MIDI note numbers, or **dB** for Strength. The script cannot read the slot's mode.
 3. Set depth, cycles across the selection, starting phase in degrees, fade at each end as a percentage of the selection, and points per cycle. Negative depth inverts the shape. A fade of 10 eases in over the first 10% and out over the last 10%.
-4. Run another shape to layer it onto the result. Each pass is one undo step. For example, on a two-second MIDI pitch glide try **Add Sine** with `MIDI,0.25,10,0,10,128` for 5 Hz vibrato reaching ±25 cents. Add Triangle with `MIDI,1,1,0,0,128` for a slower pitch movement underneath.
+4. Run another shape to layer it onto the result. Each pass is one undo step. For example, on a two-second MIDI pitch glide try **Sine** with `MIDI,0.25,10,0,10,128` for 5 Hz vibrato reaching ±25 cents. Layer **Triangle** with `MIDI,1,1,0,0,128` for a slower pitch movement underneath.
 
 These actions sample the existing curve and write the sum as linear points. They keep original point times within the selection, approximate curved segments, and add tiny boundary guards where space permits. Save a copy for exact recovery of custom curves. The tools refuse out-of-range sums. They work on plain lanes or within one unpooled, unlooped item at default amplitude, baseline, rate and offset. Avoid selections across item edges.
 
@@ -21,15 +21,15 @@ These actions sample the existing curve and write the sum as linear points. They
 
 ## Draw an absolute pitch sweep
 
-On **Tuning**, the bottom row sets how the selected native slot reads its pitch envelope. The top row sets its base tuning. Use the same units in the Add actions and BOAR. The script writes a normalized envelope and cannot switch the slot's mode. Changing units reinterprets every existing item on that slot's pitch lane.
+On **Tuning**, the bottom row sets how the selected native slot reads its pitch envelope. The top row sets its base tuning. Use the same units in the wave menu and BOAR. The script writes a normalized envelope and cannot switch the slot's mode. Changing units reinterprets every existing item on that slot's pitch lane.
 
-| Automation mode | Add action unit | Range | Midpoint |
+| Automation mode | Wave menu unit | Range | Midpoint |
 |---|---|---|---|
 | Offset st | st | ±24 semitones | No shift |
 | Hz | Hz | 12–20,000 Hz | 440 Hz |
 | MIDI | MIDI | 7–127, fractional notes allowed | 69 (440 Hz) |
 
-For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Show **BOAR A 01 Pitch** via the track’s Trim button. Start with a flat envelope at 0.5, click the lane and select four seconds. Run **BOAR Add Sine** with `Hz,100,2,0,0,128` for two cycles from 340 to 540 Hz.
+For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Show **BOAR A 01 Pitch** via the track’s Trim button. Start with a flat envelope at 0.5, click the lane and select four seconds. Run **BOAR Wave Menu → Sine** with `Hz,100,2,0,0,128` for two cycles from 340 to 540 Hz.
 
 Absolute automation replaces base pitch while the companion is active, including between items. The default baseline is 440 Hz. Bypass the companion to restore base tuning. Map activity, pruning, morph, post-morph legacy envelopes and sample-rate limits still apply. Hz uses a linear scale on each side of 440. MIDI uses normalized value × 138, with the generator limited to notes 7–127.
 
