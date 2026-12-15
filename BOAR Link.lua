@@ -1,5 +1,5 @@
 -- @description BOAR - insert and pair excitation extractor on the selected track
--- @version 2.2
+-- @version 2.6
 -- @author downfall318
 local r = reaper
 local function warn(message) r.ShowMessageBox(message, "BOAR Link", 0) end
@@ -36,7 +36,12 @@ while true do
   end
   tab=tab+1
 end
-local ext=bank and kind(track,bank-1)=="extract" and bank-1 or nil
+local before=bank
+if bank and bank>0 then
+  local _,name=r.TrackFX_GetParamName(track,bank-1,0,"")
+  if (name or ""):find("BOAR A 01 Pitch",1,true) then before=bank-1 end
+end
+local ext=before and kind(track,before-1)=="extract" and before-1 or nil
 local id=bank and number(track,bank,"bank") or 0
 if not (ext and id>0 and number(track,ext,"extract")==id and used[id]==2) then
   id=1
@@ -54,7 +59,7 @@ if bank<0 then
   return warn("Install BOAR.jsfx and its shared folder, then refresh the FX browser.")
 end
 if not ext then
-  ext=r.TrackFX_AddByName(track,"JS: BOAR Excitation Extractor",false,-1000-bank)
+  ext=r.TrackFX_AddByName(track,"JS: BOAR Excitation Extractor",false,-1000-(before or bank))
   if ext<0 then
     if created then r.TrackFX_Delete(track,bank) end
     r.Undo_EndBlock("Extractor unavailable",-1)
@@ -70,3 +75,4 @@ if number(track,bank,"bank")~=id or number(track,ext,"extract")~=id then
   return warn("Link setup failed. Undo the last change and check both plugin versions.")
 end
 r.TrackFX_Show(track,bank,3)
+
