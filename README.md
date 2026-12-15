@@ -1,17 +1,17 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.7.1 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.8.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
 
 ## Add waves to an existing envelope
 
 Load **BOAR Wave Menu.lua** in **Actions → Show action list → New action → Load ReaScript**. Assign one keyboard shortcut or toolbar button. This standalone file replaces the three Add scripts and their Lua helper. Existing JSFX installations work unchanged.
 
-1. Make a time selection and click the BOAR Automation pitch or strength envelope lane. Trim/Read is fine. With SWS installed, hovering an envelope in the arrange view also targets it.
+1. Select two or more points on one BOAR Automation pitch or strength envelope. The first and last selected points define the duration. The project time selection is ignored. Trim/Read is fine. With SWS installed, hovering an envelope in the arrange view also targets it.
 2. Run **BOAR Wave Menu**. Check the slot in the menu header and choose **Sine**, **Square** or **Triangle**. Escape cancels. Match the unit to the slot's bottom Tuning row. Use **st** for Offset, **Hz** for Hz, **MIDI** for MIDI note numbers, or **dB** for Strength. The script cannot read the slot's mode.
 3. Set depth, cycles across the selection, starting phase in degrees, fade at each end as a percentage of the selection, and points per cycle. Negative depth inverts the shape. A fade of 10 eases in over the first 10% and out over the last 10%.
 4. Run another shape to layer it onto the result. Each pass is one undo step. For example, on a two-second MIDI pitch glide try **Sine** with `MIDI,0.25,10,0,10,128` for 5 Hz vibrato reaching ±25 cents. Layer **Triangle** with `MIDI,1,1,0,0,128` for a slower pitch movement underneath.
 
-These actions sample the existing curve and write the sum as linear points. They keep original point times within the selection, approximate curved segments, and add tiny boundary guards where space permits. Save a copy for exact recovery of custom curves. The tools refuse out-of-range sums. They work on plain lanes or within one unpooled, unlooped item at default amplitude, baseline, rate and offset. Avoid selections across item edges.
+These actions sample the existing curve and write the sum as linear points. They keep original point times within the selection, approximate curved segments, and preserve both endpoint values with transitions just inside the span. Save a copy for exact recovery of custom curves. The tools refuse out-of-range sums. They work on plain lanes or within one unpooled, unlooped item at default amplitude, baseline, rate and offset. Avoid selections across item edges.
 
 ## Play without a recording
 
@@ -29,7 +29,7 @@ On **Tuning**, the bottom row sets how the selected native slot reads its pitch 
 | Hz | Hz | 12–20,000 Hz | 440 Hz |
 | MIDI | MIDI | 7–127, fractional notes allowed | 69 (440 Hz) |
 
-For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Show **BOAR A 01 Pitch** via the track’s Trim button. Start with a flat envelope at 0.5, click the lane and select four seconds. Run **BOAR Wave Menu → Sine** with `Hz,100,2,0,0,128` for two cycles from 340 to 540 Hz.
+For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Show **BOAR A 01 Pitch** via the track’s Trim button. Start with a flat envelope at 0.5, click the lane and select two envelope points four seconds apart. Run **BOAR Wave Menu → Sine** with `Hz,100,2,0,0,128` for two cycles from 340 to 540 Hz.
 
 Absolute automation replaces base pitch while the companion is active, including between items. The default baseline is 440 Hz. Bypass the companion to restore base tuning. Map activity, pruning, morph, post-morph legacy envelopes and sample-rate limits still apply. Hz uses a linear scale on each side of 440. MIDI uses normalized value × 138, with the generator limited to notes 7–127.
 
@@ -130,7 +130,7 @@ The string uses an integer delay and a damping filter, so tuning is approximate.
 
 ## Audition and narrow down 64 resonators
 
-Select **Action → Vocal setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Vocal setup itself selects Vocal detail. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
+Select **Action → Super setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
 
 Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding morph automation and pinned blends. Map tones start automatically. Toggle to Live input to hear the filters driven by your track.
 
@@ -141,7 +141,7 @@ Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** abov
 
 A and B save separate selections, marks and mutes. They share a morph engine and paired slot controls. Loading a replacement map resets that side's selection. Old pair mutes are copied to both sides on upgrade. Unmute each side as needed. Global controls and the Body model remain shared.
 
-**Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Use Vocal detail for fast vibrato. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
+**Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
 
 Version 2 reads older 16-slot maps. Save a project copy before upgrading because older versions cannot read the expanded maps.
 
@@ -149,21 +149,19 @@ Upgrading? Back up your existing file and project, close REAPER, then replace th
 
 ## Check what the analyzer heard
  
-For overtone singing select Listen to map, set **Overtone solo** to Band only and listen for movement between 700 and 1700 Hz. Return to Full bank and raise **Overtone band** by 6–8 dB. The band has tapered edges and applies to both live and map tones. Vocal detail now admits peaks down to −60 dB relative to the frame maximum, subject to the absolute noise floor and 64-slot limit. Reanalyze to use the lower cutoff.
 
-Set Wet to 100% under Levels and transitions. On **Play and import**, choose **Audition → Listen to map**. This generates centered sine tones from the current mode frequencies and strengths. It works with silent input while the host processes audio. Turn monitoring down first. This diagnostic plays continuously even when the cursor is frozen. Set Morph to 0% and disable modulation to inspect A alone. Right after loading a vocal, try Vocal setup A and a fresh analysis.
+Set Wet to 100% under Levels and transitions. On **Play and import**, choose **Audition → Listen to map**. This generates centered sine tones from the current mode frequencies and strengths. It works with silent input while the host processes audio. Turn monitoring down first. This diagnostic plays continuously even when the cursor is frozen. Set Morph to 0% and disable modulation to inspect A alone. Right after loading a vocal, try Super setup A and a fresh analysis.
 
 Return to **Live resonators** for synth-only excitation. If the low drone disappears, add a little noise or choose **Live plus map** to blend in the pitched tones. **Map tone level** sets their level before bank gain. **Low modes below 300 Hz** adjusts both paths and tapers to zero at 600 Hz. Try +6 dB. It cannot generate missing input frequencies in Live resonators.
 
 ## Drop a vocal and follow vibrato
 
-On a fresh instance select **Action → Vocal setup A** before importing. It selects Vocal detail, A, full forward looping at 1×, 3 ms glide and zero dispersion, drift and automatic morphing. It disables the position sequence and sets global morph to A. It does not turn on noise or change existing MIDI and follower settings.
+On a fresh instance select **Action → Super setup A** before importing. It selects Super resolution, A, full forward looping at 1×, 3 ms glide and zero dispersion, drift and automatic morphing. It disables the position sequence and sets global morph to A. It does not turn on noise or change existing MIDI and follower settings.
 
 Close the Excitation tab and drag one WAV from the file manager onto the graphical editor below the sliders. **Drop destination** selects A or B. Only the first file is used. Dropping replaces that map after successful analysis, just like Analyze A/B. If the host does not accept drops, use the Data/BOAR method below. Import between takes. Reimport existing maps to change analysis resolution.
 
 Start playback. For a diagnostic use Wet 100%, Noise exciter −36 dB and Q around 100. Bring the noise up slowly. A broadband exciter can reveal moving peaks that a steady synth harmonic misses. The vocal itself never plays. Use Map to inspect the source and Solo to audition one mode.
 
-Vocal detail uses a roughly 45 ms Hann window at 44.1/48 kHz, zero padding, log-magnitude peak interpolation and approximately 5 ms steps up to 5.12 seconds. Longer clips increase the step to fit 1024 frames. The shorter window favors motion over separation of nearby peaks. Standard can be better for closely spaced low drones. All modes track up to 64 peaks. Native window drop handling still needs REAPER verification.
 
 ## Try a moving sound without WAVs
 
