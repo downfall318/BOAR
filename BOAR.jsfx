@@ -1,10 +1,10 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.2.1 | MIT | downfall318/BOAR
+// v2.2.2 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,8,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Vocal setup A,Load excitation WAV}>Action
+slider2:0<0,10,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Vocal setup A,Load excitation WAV,MUTE ALL,Resume audio}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -69,6 +69,7 @@ slider62:-30<-60,-12,0.5>Map tone level (dB)
 slider63:0<-18,18,0.1>Overtone band (dB)
 slider64:0<0,1,1{Full bank,Band only}>Overtone solo
 @init
+resumeGain=1;
 // Per-source flags by native track number. Removed, marked, muted.
 flags=24000;
 function clearbank(side)(memset(flags+side*192,0,192);solo=0;);
@@ -400,6 +401,8 @@ slider_show(slider21,showPage);
 slider_show(slider22,showPage);
 slider_show(slider25,showPage);
 slider_show(slider36,showPage);
+slider2==9 ? (killPending=1;mutedAll=1;);
+slider2==10 ? mutedAll=0;
 slider2==8 ? (busy ? xerror=3 : loadexc(file_open(slider1)););
 slider2==7 ? (
   slider58=1;slider59=2*floor(slider59/2);slider3=0;slider4=0;slider5=1;slider6=0;
@@ -503,6 +506,37 @@ function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
     slider3==1 && !slider26 ? clamp(u,0,1) :
     slider3==3 && !slider26 ? 1-abs(2*wrap(u*0.5)-1) : wrap(u);
   );
+function ring(p,l,r,weight) local(x,y)(
+  x=p[]; y=p[2];
+  p[]=p[4]*x-p[5]*p[1]+l*p[7]; p[1]=p[5]*x+p[4]*p[1];
+  p[2]=p[4]*y-p[5]*p[3]+r*p[7]; p[3]=p[5]*y+p[4]*p[3];
+  outL+=weight*p[]*p[6]*(1-p[12]); outR+=weight*p[2]*p[6]*(1+p[12]);
+);
+function bandpass(p,q,x) local(y)(
+  y=x*p[14]+p[q];p[q]=p[15]*y+p[q+1];p[q+1]=p[16]*y-p[14]*x;
+  y*sqrt(1/max(0.001,p[14]));
+);
+function echo(p,buf,q,x) local(a,b,y,z)(
+  a=(p[43]-p[14])&4095;b=(a-1)&4095;
+  y=p[45]>p[14] ? buf[a]+p[15]*(buf[b]-buf[a]) : 0;
+  z=p[42]==3 ? y*(1-p[17])+p[q]*p[17] : y;
+  p[q]=z;buf[p[43]]=x+p[16]*z;
+  p[42]==2 ? x+p[16]*z : z;
+);
+function exchange(p,q) local(j,tmp)(
+  j=0;loop(4,
+    tmp=p[j];p[j]=tmp*p[15]+q[j]*p[14];q[j]=q[j]*p[15]-tmp*p[14];j+=1;
+  );
+);
+// Stop DSP at the next sample, keeping import, editor and MIDI thru active.
+killPending ? (
+  memset(voices,0,3072);memset(8000,0,64);
+  panic();ex_reset();response=envelope=liveCount=toneMix=listenMix=0;
+  waveAt=0;resumeGain=0;step=0;killPending=0;
+);
+mutedAll ? (
+  spl0=spl1=0;pluckNow=0;readEvent=writeEvent;blockoff+=1;
+) : (
 // Stereo-linked peak follower before drive, noise and wet processing.
 slider38 ? (
   detector=max(abs(spl0),abs(spl1));
@@ -677,28 +711,6 @@ body[4]>0 ? (
   right/=sqrt(1+body[4]*100*right*right);
 );
 outL=outR=toneSum=0;
-function ring(p,l,r,weight) local(x,y)(
-  x=p[]; y=p[2];
-  p[]=p[4]*x-p[5]*p[1]+l*p[7]; p[1]=p[5]*x+p[4]*p[1];
-  p[2]=p[4]*y-p[5]*p[3]+r*p[7]; p[3]=p[5]*y+p[4]*p[3];
-  outL+=weight*p[]*p[6]*(1-p[12]); outR+=weight*p[2]*p[6]*(1+p[12]);
-);
-function bandpass(p,q,x) local(y)(
-  y=x*p[14]+p[q];p[q]=p[15]*y+p[q+1];p[q+1]=p[16]*y-p[14]*x;
-  y*sqrt(1/max(0.001,p[14]));
-);
-function echo(p,buf,q,x) local(a,b,y,z)(
-  a=(p[43]-p[14])&4095;b=(a-1)&4095;
-  y=p[45]>p[14] ? buf[a]+p[15]*(buf[b]-buf[a]) : 0;
-  z=p[42]==3 ? y*(1-p[17])+p[q]*p[17] : y;
-  p[q]=z;buf[p[43]]=x+p[16]*z;
-  p[42]==2 ? x+p[16]*z : z;
-);
-function exchange(p,q) local(j,tmp)(
-  j=0;loop(4,
-    tmp=p[j];p[j]=tmp*p[15]+q[j]*p[14];q[j]=q[j]*p[15]-tmp*p[14];j+=1;
-  );
-);
 li=0; loop(liveCount,
   i=liveList[li]; v=voices+i*48; v[6]+=v[13];
   ((browser ? !hearLive : slider60) || toneMix>0.00001) && v[9]>0 ? (
@@ -735,6 +747,11 @@ outL*=gain; outR*=gain;
 slider25 ? (outL/=sqrt(1+outL*outL); outR/=sqrt(1+outR*outR););
 spl0=(xinL+pluck)*(1-wet)+outL*wet; spl1=(xinR+pluck)*(1-wet)+outR*wet;
 
+resumeGain<1 ? (
+  resumeGain=min(1,resumeGain+100/srate);
+  spl0*=resumeGain;spl1*=resumeGain;
+);
+);
 @gfx 820 380
 !pendingDrop && gfx_getdropfile(0,#droppedPath) ? (
   gfx_getdropfile(-1);
@@ -771,7 +788,12 @@ gfx_setfont(1,"Arial",14);
 ink(0.046,0.073,0.105); gfx_rect(0,0,gfx_w,gfx_h);
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
-ink(0.35,0.86,0.73); label(10,8,"BOAR   /   2.2");
+gpress && hit(6,3,113,24) ? (
+  mutedAll ? mutedAll=0 : (killPending=1;mutedAll=1;);
+);
+mutedAll ? ink(0.56,0.13,0.06) : ink(0.80,0.07,0.10);
+gfx_rect(6,3,113,24);ink(1,1,1);
+label(13,7,mutedAll ? "RESUME" : "MUTE ALL");
 !bframes ? editB=0;
 button(480,4,65,browser ? "Hear A" : "Edit A",!editB) ? (editB=0;solo=0;);
 bframes ? (
