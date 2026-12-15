@@ -1,10 +1,19 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.3.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.3.1 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
 
 ## Emergency mute and body tuning
 
 Click the red **MUTE ALL** button at the top left, or select **Action → MUTE ALL**. This silences both outputs, including dry audio, clears ringing and held MIDI state, and stops the internal sources. Click **RESUME** to fade back in over 10 ms. Continuous sources can sound again immediately on resume. This is a temporary local mute. Other tracks, MIDI thru and downstream effects continue.
+
+### Tune the whole bank
+
+Open **Tuning**, select a reference slot and set its mode and value. Under **Apply to all 64**, choose one operation.
+
+- **Mode only** changes the mode across the bank while retaining each slot’s target and offset. Unset targets start at the selected map’s own slot centers, or 440 Hz for empty tracks.
+- **Keep ratios** applies Absolute or Anchored and scales source centers around the selected target. Edit A uses A centers and Edit B uses paired B centers. For example, moving a 100 Hz center to 150 Hz moves a 300 Hz center to 450 Hz. Empty tracks are skipped and limits are reported.
+- **Same Hz** copies the mode and target to every slot. In Relative mode **Same offset** copies the semitone offset instead.
+- **Undo apply** restores the tuning from immediately before the last operation. It is a temporary snapshot. These edits do not link the slots permanently or unmute removed tracks.
 
 ### Tune individual resonators
 
