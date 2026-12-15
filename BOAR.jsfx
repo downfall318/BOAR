@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.4.0 | MIT | downfall318/BOAR
+// v2.5.0 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -68,7 +68,201 @@ slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
 slider63:0<-18,18,0.1>Overtone band (dB)
 slider64:0<0,1,1{Full bank,Band only}>Overtone solo
+slider65:0.5<0,1,0.000001>-BOAR 01 Pitch
+slider66:0.5<0,1,0.000001>-BOAR 02 Pitch
+slider67:0.5<0,1,0.000001>-BOAR 03 Pitch
+slider68:0.5<0,1,0.000001>-BOAR 04 Pitch
+slider69:0.5<0,1,0.000001>-BOAR 05 Pitch
+slider70:0.5<0,1,0.000001>-BOAR 06 Pitch
+slider71:0.5<0,1,0.000001>-BOAR 07 Pitch
+slider72:0.5<0,1,0.000001>-BOAR 08 Pitch
+slider73:0.5<0,1,0.000001>-BOAR 09 Pitch
+slider74:0.5<0,1,0.000001>-BOAR 10 Pitch
+slider75:0.5<0,1,0.000001>-BOAR 11 Pitch
+slider76:0.5<0,1,0.000001>-BOAR 12 Pitch
+slider77:0.5<0,1,0.000001>-BOAR 13 Pitch
+slider78:0.5<0,1,0.000001>-BOAR 14 Pitch
+slider79:0.5<0,1,0.000001>-BOAR 15 Pitch
+slider80:0.5<0,1,0.000001>-BOAR 16 Pitch
+slider81:0.5<0,1,0.000001>-BOAR 17 Pitch
+slider82:0.5<0,1,0.000001>-BOAR 18 Pitch
+slider83:0.5<0,1,0.000001>-BOAR 19 Pitch
+slider84:0.5<0,1,0.000001>-BOAR 20 Pitch
+slider85:0.5<0,1,0.000001>-BOAR 21 Pitch
+slider86:0.5<0,1,0.000001>-BOAR 22 Pitch
+slider87:0.5<0,1,0.000001>-BOAR 23 Pitch
+slider88:0.5<0,1,0.000001>-BOAR 24 Pitch
+slider89:0.5<0,1,0.000001>-BOAR 25 Pitch
+slider90:0.5<0,1,0.000001>-BOAR 26 Pitch
+slider91:0.5<0,1,0.000001>-BOAR 27 Pitch
+slider92:0.5<0,1,0.000001>-BOAR 28 Pitch
+slider93:0.5<0,1,0.000001>-BOAR 29 Pitch
+slider94:0.5<0,1,0.000001>-BOAR 30 Pitch
+slider95:0.5<0,1,0.000001>-BOAR 31 Pitch
+slider96:0.5<0,1,0.000001>-BOAR 32 Pitch
+slider97:0.5<0,1,0.000001>-BOAR 33 Pitch
+slider98:0.5<0,1,0.000001>-BOAR 34 Pitch
+slider99:0.5<0,1,0.000001>-BOAR 35 Pitch
+slider100:0.5<0,1,0.000001>-BOAR 36 Pitch
+slider101:0.5<0,1,0.000001>-BOAR 37 Pitch
+slider102:0.5<0,1,0.000001>-BOAR 38 Pitch
+slider103:0.5<0,1,0.000001>-BOAR 39 Pitch
+slider104:0.5<0,1,0.000001>-BOAR 40 Pitch
+slider105:0.5<0,1,0.000001>-BOAR 41 Pitch
+slider106:0.5<0,1,0.000001>-BOAR 42 Pitch
+slider107:0.5<0,1,0.000001>-BOAR 43 Pitch
+slider108:0.5<0,1,0.000001>-BOAR 44 Pitch
+slider109:0.5<0,1,0.000001>-BOAR 45 Pitch
+slider110:0.5<0,1,0.000001>-BOAR 46 Pitch
+slider111:0.5<0,1,0.000001>-BOAR 47 Pitch
+slider112:0.5<0,1,0.000001>-BOAR 48 Pitch
+slider113:0.5<0,1,0.000001>-BOAR 49 Pitch
+slider114:0.5<0,1,0.000001>-BOAR 50 Pitch
+slider115:0.5<0,1,0.000001>-BOAR 51 Pitch
+slider116:0.5<0,1,0.000001>-BOAR 52 Pitch
+slider117:0.5<0,1,0.000001>-BOAR 53 Pitch
+slider118:0.5<0,1,0.000001>-BOAR 54 Pitch
+slider119:0.5<0,1,0.000001>-BOAR 55 Pitch
+slider120:0.5<0,1,0.000001>-BOAR 56 Pitch
+slider121:0.5<0,1,0.000001>-BOAR 57 Pitch
+slider122:0.5<0,1,0.000001>-BOAR 58 Pitch
+slider123:0.5<0,1,0.000001>-BOAR 59 Pitch
+slider124:0.5<0,1,0.000001>-BOAR 60 Pitch
+slider125:0.5<0,1,0.000001>-BOAR 61 Pitch
+slider126:0.5<0,1,0.000001>-BOAR 62 Pitch
+slider127:0.5<0,1,0.000001>-BOAR 63 Pitch
+slider128:0.5<0,1,0.000001>-BOAR 64 Pitch
+slider129:0.5<0,1,0.000001>-BOAR 01 Strength
+slider130:0.5<0,1,0.000001>-BOAR 02 Strength
+slider131:0.5<0,1,0.000001>-BOAR 03 Strength
+slider132:0.5<0,1,0.000001>-BOAR 04 Strength
+slider133:0.5<0,1,0.000001>-BOAR 05 Strength
+slider134:0.5<0,1,0.000001>-BOAR 06 Strength
+slider135:0.5<0,1,0.000001>-BOAR 07 Strength
+slider136:0.5<0,1,0.000001>-BOAR 08 Strength
+slider137:0.5<0,1,0.000001>-BOAR 09 Strength
+slider138:0.5<0,1,0.000001>-BOAR 10 Strength
+slider139:0.5<0,1,0.000001>-BOAR 11 Strength
+slider140:0.5<0,1,0.000001>-BOAR 12 Strength
+slider141:0.5<0,1,0.000001>-BOAR 13 Strength
+slider142:0.5<0,1,0.000001>-BOAR 14 Strength
+slider143:0.5<0,1,0.000001>-BOAR 15 Strength
+slider144:0.5<0,1,0.000001>-BOAR 16 Strength
+slider145:0.5<0,1,0.000001>-BOAR 17 Strength
+slider146:0.5<0,1,0.000001>-BOAR 18 Strength
+slider147:0.5<0,1,0.000001>-BOAR 19 Strength
+slider148:0.5<0,1,0.000001>-BOAR 20 Strength
+slider149:0.5<0,1,0.000001>-BOAR 21 Strength
+slider150:0.5<0,1,0.000001>-BOAR 22 Strength
+slider151:0.5<0,1,0.000001>-BOAR 23 Strength
+slider152:0.5<0,1,0.000001>-BOAR 24 Strength
+slider153:0.5<0,1,0.000001>-BOAR 25 Strength
+slider154:0.5<0,1,0.000001>-BOAR 26 Strength
+slider155:0.5<0,1,0.000001>-BOAR 27 Strength
+slider156:0.5<0,1,0.000001>-BOAR 28 Strength
+slider157:0.5<0,1,0.000001>-BOAR 29 Strength
+slider158:0.5<0,1,0.000001>-BOAR 30 Strength
+slider159:0.5<0,1,0.000001>-BOAR 31 Strength
+slider160:0.5<0,1,0.000001>-BOAR 32 Strength
+slider161:0.5<0,1,0.000001>-BOAR 33 Strength
+slider162:0.5<0,1,0.000001>-BOAR 34 Strength
+slider163:0.5<0,1,0.000001>-BOAR 35 Strength
+slider164:0.5<0,1,0.000001>-BOAR 36 Strength
+slider165:0.5<0,1,0.000001>-BOAR 37 Strength
+slider166:0.5<0,1,0.000001>-BOAR 38 Strength
+slider167:0.5<0,1,0.000001>-BOAR 39 Strength
+slider168:0.5<0,1,0.000001>-BOAR 40 Strength
+slider169:0.5<0,1,0.000001>-BOAR 41 Strength
+slider170:0.5<0,1,0.000001>-BOAR 42 Strength
+slider171:0.5<0,1,0.000001>-BOAR 43 Strength
+slider172:0.5<0,1,0.000001>-BOAR 44 Strength
+slider173:0.5<0,1,0.000001>-BOAR 45 Strength
+slider174:0.5<0,1,0.000001>-BOAR 46 Strength
+slider175:0.5<0,1,0.000001>-BOAR 47 Strength
+slider176:0.5<0,1,0.000001>-BOAR 48 Strength
+slider177:0.5<0,1,0.000001>-BOAR 49 Strength
+slider178:0.5<0,1,0.000001>-BOAR 50 Strength
+slider179:0.5<0,1,0.000001>-BOAR 51 Strength
+slider180:0.5<0,1,0.000001>-BOAR 52 Strength
+slider181:0.5<0,1,0.000001>-BOAR 53 Strength
+slider182:0.5<0,1,0.000001>-BOAR 54 Strength
+slider183:0.5<0,1,0.000001>-BOAR 55 Strength
+slider184:0.5<0,1,0.000001>-BOAR 56 Strength
+slider185:0.5<0,1,0.000001>-BOAR 57 Strength
+slider186:0.5<0,1,0.000001>-BOAR 58 Strength
+slider187:0.5<0,1,0.000001>-BOAR 59 Strength
+slider188:0.5<0,1,0.000001>-BOAR 60 Strength
+slider189:0.5<0,1,0.000001>-BOAR 61 Strength
+slider190:0.5<0,1,0.000001>-BOAR 62 Strength
+slider191:0.5<0,1,0.000001>-BOAR 63 Strength
+slider192:0.5<0,1,0.000001>-BOAR 64 Strength
+slider193:0.5<0,1,0.000001>-BOAR 01 Q
+slider194:0.5<0,1,0.000001>-BOAR 02 Q
+slider195:0.5<0,1,0.000001>-BOAR 03 Q
+slider196:0.5<0,1,0.000001>-BOAR 04 Q
+slider197:0.5<0,1,0.000001>-BOAR 05 Q
+slider198:0.5<0,1,0.000001>-BOAR 06 Q
+slider199:0.5<0,1,0.000001>-BOAR 07 Q
+slider200:0.5<0,1,0.000001>-BOAR 08 Q
+slider201:0.5<0,1,0.000001>-BOAR 09 Q
+slider202:0.5<0,1,0.000001>-BOAR 10 Q
+slider203:0.5<0,1,0.000001>-BOAR 11 Q
+slider204:0.5<0,1,0.000001>-BOAR 12 Q
+slider205:0.5<0,1,0.000001>-BOAR 13 Q
+slider206:0.5<0,1,0.000001>-BOAR 14 Q
+slider207:0.5<0,1,0.000001>-BOAR 15 Q
+slider208:0.5<0,1,0.000001>-BOAR 16 Q
+slider209:0.5<0,1,0.000001>-BOAR 17 Q
+slider210:0.5<0,1,0.000001>-BOAR 18 Q
+slider211:0.5<0,1,0.000001>-BOAR 19 Q
+slider212:0.5<0,1,0.000001>-BOAR 20 Q
+slider213:0.5<0,1,0.000001>-BOAR 21 Q
+slider214:0.5<0,1,0.000001>-BOAR 22 Q
+slider215:0.5<0,1,0.000001>-BOAR 23 Q
+slider216:0.5<0,1,0.000001>-BOAR 24 Q
+slider217:0.5<0,1,0.000001>-BOAR 25 Q
+slider218:0.5<0,1,0.000001>-BOAR 26 Q
+slider219:0.5<0,1,0.000001>-BOAR 27 Q
+slider220:0.5<0,1,0.000001>-BOAR 28 Q
+slider221:0.5<0,1,0.000001>-BOAR 29 Q
+slider222:0.5<0,1,0.000001>-BOAR 30 Q
+slider223:0.5<0,1,0.000001>-BOAR 31 Q
+slider224:0.5<0,1,0.000001>-BOAR 32 Q
+slider225:0.5<0,1,0.000001>-BOAR 33 Q
+slider226:0.5<0,1,0.000001>-BOAR 34 Q
+slider227:0.5<0,1,0.000001>-BOAR 35 Q
+slider228:0.5<0,1,0.000001>-BOAR 36 Q
+slider229:0.5<0,1,0.000001>-BOAR 37 Q
+slider230:0.5<0,1,0.000001>-BOAR 38 Q
+slider231:0.5<0,1,0.000001>-BOAR 39 Q
+slider232:0.5<0,1,0.000001>-BOAR 40 Q
+slider233:0.5<0,1,0.000001>-BOAR 41 Q
+slider234:0.5<0,1,0.000001>-BOAR 42 Q
+slider235:0.5<0,1,0.000001>-BOAR 43 Q
+slider236:0.5<0,1,0.000001>-BOAR 44 Q
+slider237:0.5<0,1,0.000001>-BOAR 45 Q
+slider238:0.5<0,1,0.000001>-BOAR 46 Q
+slider239:0.5<0,1,0.000001>-BOAR 47 Q
+slider240:0.5<0,1,0.000001>-BOAR 48 Q
+slider241:0.5<0,1,0.000001>-BOAR 49 Q
+slider242:0.5<0,1,0.000001>-BOAR 50 Q
+slider243:0.5<0,1,0.000001>-BOAR 51 Q
+slider244:0.5<0,1,0.000001>-BOAR 52 Q
+slider245:0.5<0,1,0.000001>-BOAR 53 Q
+slider246:0.5<0,1,0.000001>-BOAR 54 Q
+slider247:0.5<0,1,0.000001>-BOAR 55 Q
+slider248:0.5<0,1,0.000001>-BOAR 56 Q
+slider249:0.5<0,1,0.000001>-BOAR 57 Q
+slider250:0.5<0,1,0.000001>-BOAR 58 Q
+slider251:0.5<0,1,0.000001>-BOAR 59 Q
+slider252:0.5<0,1,0.000001>-BOAR 60 Q
+slider253:0.5<0,1,0.000001>-BOAR 61 Q
+slider254:0.5<0,1,0.000001>-BOAR 62 Q
+slider255:0.5<0,1,0.000001>-BOAR 63 Q
+slider256:0.5<0,1,0.000001>-BOAR 64 Q
 @init
+// Older hosts return zero for absent sliders. Probe once and restore before audio.
+probeValue=slider(256);slider(256)=0.5;hasLanes=slider(256)==0.5;slider(256)=probeValue;
 resumeGain=1;
 // Per-source flags by native track number. Removed, marked, muted.
 flags=24000;
@@ -472,6 +666,24 @@ slider2==3 ? (memset(voices,0,3072); panic(););
 slider2!=0 ? (slider2=0; sliderchange(slider2););
 
 @block
+// Native arrange envelopes. Track the next inflection of each ramp in this block.
+// [previous time, previous normalized value, next time, next value]
+function nextRamp(ptr,num) local(t,y)(
+  t=slider_next_chg(num,y);
+  ptr[2]=t>ptr[] ? t : samplesblock;
+  ptr[3]=t>ptr[] ? y : ptr[1];
+);
+function laneValue(num,t) local(ptr)(
+  ptr=50000+4*(num-65);
+  while(t>=ptr[2] && ptr[2]<samplesblock)(
+    ptr[]=ptr[2];ptr[1]=ptr[3];nextRamp(ptr,num);
+  );
+  clamp(ptr[1]+(ptr[3]-ptr[1])*(t-ptr[])/max(1,ptr[2]-ptr[]),0,1)-0.5;
+);
+ai=65;loop(192,
+  ap=50000+4*(ai-65);ap[]=0;ap[1]=hasLanes ? slider(ai) : 0.5;
+  hasLanes ? nextRamp(ap,ai) : (ap[2]=samplesblock;ap[3]=ap[1];);ai+=1;
+);
 blockoff=0;
 attackCoef=1-exp(-1000/(srate*slider41));
 releaseCoef=1-exp(-1000/(srate*slider42));
@@ -687,9 +899,16 @@ step<=0 ? (
         );
       );
       v[8]=hz;
+      // Preserve the underlying glide separately so automation never compounds.
+      v[9]=v[46];v[10]=v[47];
       fixed ? v[9]=hz;
       v[9] ? (v[9]+=alpha*(hz-v[9]); v[10]+=alpha*(qq-v[10]);)
            : (v[9]=hz; v[10]=qq;);
+      v[46]=v[9];v[47]=v[10];
+      v[9]*=2^(4*laneValue(65+i,blockoff));
+      v[9]>srate*0.46 || v[9]<12 ? amp=0;
+      v[9]=clamp(v[9],12,srate*0.46);
+      v[10]=clamp(v[10]*2^(8*laneValue(193+i,blockoff)),0.65,4000);
       angle=2*$pi*v[9]/srate;
       radius=exp(-angle/(2*v[10]));
       v[4]=radius*cos(angle); v[5]=radius*sin(angle);
@@ -713,7 +932,7 @@ step<=0 ? (
     // Feather the edges as a partial moves into or out of the band.
     bandLo=700; bandHi=1700;
     band=clamp(min(10*(v[9]/bandLo-0.9),10*(1.1-v[9]/bandHi)),0,1);
-    v[11]=amp*(slider64 ? band : 1)*db(c[]+gainEdit+slider63*band+slider61*clamp(2-v[9]/300,0,1));
+    v[11]=amp*(slider64 ? band : 1)*db(48*laneValue(129+i,blockoff)+c[]+gainEdit+slider63*band+slider61*clamp(2-v[9]/300,0,1));
     norm+=amp*amp;
     v[12]=slider17*0.01*(wrap(i*0.618+0.5)*2-1);
     i+=1;
