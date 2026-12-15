@@ -23,7 +23,7 @@ int main(int argc,char** argv){
  auto visible=[&](int i){return (ysfx_get_slider_visibility(f)>>(i-1))&1;};
  assert(visible(3)&&visible(37)&&!visible(31));
  set(37,2);run(1);assert(visible(31)&&!visible(3)&&visible(1));
- set(37,4);run(1);assert(visible(3)&&visible(31)&&visible(36));
+ set(37,4);run(1);assert(!visible(3)&&!visible(31)&&visible(38));
  set(3,1);set(4,50);run(2);assert(fabs(var("cursor")-.5)<.001);
  set(3,0);set(5,-1);run(2);double start=var("cursor");run(32);
  assert(var("cursor")<start);
@@ -55,12 +55,12 @@ int main(int argc,char** argv){
  set(28,100);run(10);double high=var("firsthz");
  assert(fabs(high-(argc>1?550:440))<2);
  set(28,50);run(10);
- printf("morph %.2f -> %.2f -> %.2f Hz\n",low,var("firsthz"),high);
- assert(fabs(var("firsthz")-sqrt(low*high))<.1);
+ assert(fabs(var("firstA")-low)<.1 && fabs(var("firstB")-high)<.1);
+ assert(fabs(var("firstMix")-.5)<.001);
  state=ysfx_save_state(f);assert(state);
  set(2,5);run(12);assert(var("bframes")==0);
  assert(ysfx_load_state(f,state));run(15);
- assert(var("bframes")==50 && fabs(var("firsthz")-sqrt(low*high))<.2);
+ assert(var("bframes")==50 && fabs(var("firstMix")-.5)<.001);
  ysfx_state_free(state);
  // Project motion: use a stationary transport to check exact phase.
  auto seek=[&](double pos){t.playback_state=0;t.time_position=pos;ysfx_set_time_info(f,&t);run(10);};
@@ -68,13 +68,13 @@ int main(int argc,char** argv){
  assert(fabs(var("firsthz")-low)<.2);
  seek(4);assert(fabs(var("firsthz")-high)<.2);
  set(6,1);seek(0);assert(fabs(var("firsthz")-high)<.2);
- set(6,0);set(31,3);seek(2);assert(fabs(var("firsthz")-sqrt(high*low))<.2);
- set(31,2);seek(-3);double wander=var("firsthz");seek(6);seek(-3);
- assert(fabs(wander-var("firsthz"))<.2 && wander>=low && wander<=high);
- set(33,0);seek(0);assert(fabs(var("firsthz")-sqrt(high*low))<.2);
+ set(6,0);set(31,3);seek(2);assert(fabs(var("firstMix")-.5)<.001);
+ set(31,2);seek(-3);double wander=var("firstMix");seek(6);seek(-3);
+ assert(fabs(wander-var("firstMix"))<.001 && wander>=0 && wander<=1);
+ set(33,0);seek(0);assert(fabs(var("firstMix")-.5)<.001);
  set(31,0);set(33,100);set(35,0);
  set(22,2);set(36,40);set(28,100);run(1);
- assert(var("fadeleft")>0 && var("fadeleft")<1);run(10);
+ assert(var("fadeleft")==0);run(10);
  assert(var("fadeleft")==0);
  set(28,50);set(22,0);run(15);
  for(int count:{1,7,31,33,65,127,255}){
@@ -82,7 +82,7 @@ int main(int argc,char** argv){
    for(int i=0;i<count;i++)assert(std::isfinite(a[i]) && std::isfinite(b[i]));
  }
  // A right-channel-only input at -20 dBFS sits halfway from -40 to 0.
- set(37,5);set(38,1);set(39,-40);set(40,40);set(41,1);set(42,5);
+ set(37,4);set(38,1);set(39,-40);set(40,40);set(41,1);set(42,5);
  set(43,100);set(44,100);set(28,0);set(4,0);
  auto feed=[&](float level,int blocks){
    while(blocks--){
@@ -91,7 +91,7 @@ int main(int argc,char** argv){
    }
  };
  feed(.1f,6);assert(visible(46)&&fabs(var("cursor")-.5)<.001);
- set(43,0);feed(.1f,8);assert(fabs(var("firsthz")-sqrt(low*high))<.2);
+ set(43,0);feed(.1f,8);assert(fabs(var("firstMix")-.5)<.001);
  set(6,1);feed(0,12);assert(fabs(var("response")-.5)<.001);
  set(6,0);feed(0,2);assert(var("response")==0);
  set(44,0);set(45,-12);feed(1,10);assert(fabs(var("firsthz")-55)<.2);
@@ -105,7 +105,7 @@ int main(int argc,char** argv){
    ysfx_midi_event_t ev{0,offset,3,bytes};
    assert(ysfx_send_midi(f,&ev));
  };
- set(37,6);set(47,1);set(50,100);set(51,12);set(53,100);
+ set(37,5);set(47,1);set(50,100);set(51,12);set(53,100);
  send(0x90,72,100,73);run(1);
  ysfx_midi_event_t out{};
  assert(ysfx_receive_midi(f,&out)&&out.offset==73&&out.data[1]==72);
