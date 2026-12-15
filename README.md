@@ -1,12 +1,22 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.2.2 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.3.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
 
 ## Emergency mute and body tuning
 
 Click the red **MUTE ALL** button at the top left, or select **Action → MUTE ALL**. This silences both outputs, including dry audio, clears ringing and held MIDI state, and stops the internal sources. Click **RESUME** to fade back in over 10 ms. Continuous sources can sound again immediately on resume. This is a temporary local mute. Other tracks, MIDI thru and downstream effects continue.
 
-Map frequencies are in Hz. Slot pitch and transpose are semitone offsets. For a stationary body choose Manual position, zero Drift, Note tracking and Pitch wheel range, disable Project sequence, Morph motion and input response, and clear position and morph modulation.
+### Tune individual resonators
+
+Exit Audition, select a numbered slot, and open **Tuning** between Q and Map. The setting belongs to the output slot and applies to its paired A and B tracks.
+
+- **Relative** keeps the existing behavior. Pitch st offsets the source in semitones. +12 doubles the frequency.
+- **Absolute** locks the slot to the target Hz, ignoring pitch edits, transpose, MIDI pitch, drift, spread and glide. The map still determines activity, strength and Q. Silence in the track remains silent.
+- **Anchored** places each source's geometric mean frequency at the target. Only active frames count. A and B are centered separately before morphing, preserving each one's pitch intervals. Global transpose, pitch modulation, drawn pitch edits and glide still apply. Spread and the slot semitone offset are bypassed.
+
+Drag the logarithmic target bar or use the increment buttons for 0.1 Hz precision. **Use center** copies the original center from the selected A/B track. **Use live** captures the current slot frequency. The display shows the requested target, source center and current tuned frequency. Normal sample-rate limits and delay-length limits still apply. This tunes the resonance, not the note sent to the exciter.
+
+Existing projects default to Relative. Slot Reset or replacing A clears custom tuning. Save a copy before upgrading.
 
 ## Install or upgrade
 
@@ -206,6 +216,7 @@ python3 tests/fixture.py vibrato && ./vibrato
 python3 tests/bank_fixture.py
 g++ -I"$YSFX/include" tests/bank.cpp "$YSFX/build/libysfx.a" -lpthread -o banktest && ./banktest
 python3 tests/editor.py
+g++ -I"$YSFX/include" tests/tuning.cpp "$YSFX/build/libysfx.a" -lpthread -o tuning && ./tuning
 g++ -I"$YSFX/include" tests/body.cpp "$YSFX/build/libysfx.a" -lpthread -o bodytest && ./bodytest
 g++ -I"$YSFX/include" tests/audio.cpp "$YSFX/build/libysfx.a" -lpthread -o audio
 ./audio
