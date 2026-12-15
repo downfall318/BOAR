@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.6.0 | MIT | downfall318/BOAR
+// v2.7.0 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -337,8 +337,10 @@ function loadexc(h) local(n,ch,sr,j,k,len)(
   );
 );
 // Mode and target Hz per output pair. Centers follow native A/B slots.
+pitchModes=27500;
 backups=26000; tuning=25000; secondTune=27000; offsets=27200; undoValid=27400;
 function resetTuning(side)(
+  memset(pitchModes+64*side,0,64);
   memset(side ? secondTune : tuning,0,128);
   memset(offsets+64*side,0,64);undoValid[side]=0;
 );
@@ -404,6 +406,24 @@ function chimes() local(j,k,t,p)(
     );j+=1;
   );
   bframes=301;measureMap(secondary,bframes,centers+64);
+);
+// Two identical endpoints keep the normal editor usable with no recording.
+function manualBank(side) local(j,ptr,t,h)(
+  clearbank(side);resetTuning(side);
+  ptr=side ? secondary : active;
+  t=side ? secondTune : tuning;
+  memset(ptr,0,640);
+  j=0;loop(64,
+    h=110*(j+1);
+    centers[side*64+j]=ptr[j*5]=t[2*j+1]=h;
+    ptr[j*5+1]=1/sqrt(1+j);
+    t[2*j]=1;
+    j+=1;
+  );
+  memcpy(ptr+320,ptr,320);
+  side ? (bframes=2;bspan=bduration=bpeak=1;) :
+    (source=2;frames=2;aspan=duration=peak=1;);
+  status=0;
 );
 function startanalysis(handle) local(ch,sr,n)(
   targetB=slider2==4 || pendingDrop==2; busy=0; status=-1;
@@ -508,7 +528,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
+  manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -580,6 +600,8 @@ bankVersion==1 ? (
     mig+=1;
   );
 );
+pitchVersion=1;file_var(0,pitchVersion);
+pitchVersion==1 ? file_mem(0,pitchModes,128) : memset(pitchModes,0,128);
 @slider
 slider_show(slider60,slider37==0 || slider37==4);
 slider_show(slider61,slider37==0 || slider37==4);
@@ -666,6 +688,10 @@ slider2==3 ? (memset(voices,0,3072); panic(););
 slider2!=0 ? (slider2=0; sliderchange(slider2););
 
 @block
+manualRequest ? (
+  !busy ? manualBank(manualRequest-1);
+  manualRequest=0;
+);
 // Native arrange envelopes. Track the next inflection of each ramp in this block.
 // [previous time, previous normalized value, next time, next value]
 function nextRamp(ptr,num) local(t,y)(
@@ -731,17 +757,23 @@ sendSettings=0;
 readEvent=writeEvent=events;
 overflow=0;
 // Per-source offsets reset every block, including on companion bypass.
+function decodeLane(ptr,size) (
+  size==8 ? (ptr[]+128*ptr[1]+16384*ptr[2]-1048576)*24/1048575 :
+    (ptr[]+128*ptr[1]-8192)*24/8191;
+);
+autoConnected=0;
 autoBase=51000;packet=52000;memset(autoBase,0,512);
-while((mlen=midirecv_buf(moff,packet,1544))>0)(
-  mlen>=14 && (mlen-8)%6==0 && packet[]==240 && packet[1]==125 &&
+while((mlen=midirecv_buf(moff,packet,2056))>0)(
+  recordSize=packet[6]==2 ? 8 : 6;
+  mlen>=8 && (mlen-8)%recordSize==0 && packet[]==240 && packet[1]==125 &&
   packet[2]==66 && packet[3]==79 && packet[4]==65 && packet[5]==82 &&
-  packet[6]==1 && packet[mlen-1]==247 ? (
-    rec=packet+7;
-    loop((mlen-8)/6,
+  (packet[6]==1 || packet[6]==2) && packet[mlen-1]==247 ? (
+    autoConnected=1;rec=packet+7;
+    loop((mlen-8)/recordSize,
       dest=autoBase+2*((rec[]&127)+128*(rec[1]&1));
-      dest[]=(rec[2]+128*rec[3]-8192)*24/8191;
-      dest[1]=((rec[4]+128*rec[5]-8192)*24/8191-dest[])/max(1,samplesblock-1);
-      rec+=6;
+      dest[]=decodeLane(rec+2,recordSize);
+      dest[1]=(decodeLane(rec+1+recordSize/2,recordSize)-dest[])/max(1,samplesblock-1);
+      rec+=recordSize;
     );
   ) : (
   midisend_buf(moff,packet,mlen);
@@ -761,6 +793,13 @@ overflow ? (panic(); writeEvent=events;);
 function sourceLane(index) local(ptr)(
   ptr=autoBase+2*index;
   ptr[]+blockoff*ptr[1];
+);
+// Absolute lanes ignore source transposition but retain map activity and gain.
+function lanePitch(h,mode,index) local(x)(
+  x=sourceLane(index);
+  h<=0 ? 0 : !autoConnected ? h :
+    mode==1 ? 440+x*(x<0 ? 428 : 19560)/24 :
+    mode==2 ? 440*2^((x*69/24)/12) : h*2^(x/12);
 );
 function wanderpoint(k)(
   wrap(sin(k*12.9898+78.233)*43758.5453);
@@ -866,8 +905,9 @@ step<=0 ? (
     bi=partner(i);
     drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
     modulation=slider10+midiShift+response*slider45+drift;
-    ma[]=tuned(ma,0,i,modulation)*2^(sourceLane(4*i)/12); ma[3]+=sourceLane(4*i+1);
-    fixed=tuning[2*i]==1;
+    maMode=autoConnected ? pitchModes[0+i] : 0;
+    ma[]=lanePitch(tuned(ma,0,i,modulation),maMode,4*i); ma[3]+=sourceLane(4*i+1);
+    fixed=maMode || tuning[2*i]==1;
     skipA=flags[i] || flags[128+i];
     skipB=flags[192+bi] || flags[320+bi];
     skipA ? (ma[]=0;ma[1]=0;);
@@ -883,10 +923,11 @@ step<=0 ? (
     c[10]=blend; c[11]=wrap(mt);
     bframes && blend>0 ? (
       readmap(secondary,bframes,c[9]*bspan,bpeak,partner(i),mb);
-      mb[]=tuned(mb,1,bi,modulation)*2^(sourceLane(4*bi+2)/12); mb[3]+=sourceLane(4*bi+2+1);
+      mbMode=autoConnected ? pitchModes[64+bi] : 0;
+      mb[]=lanePitch(tuned(mb,1,bi,modulation),mbMode,4*bi+2); mb[3]+=sourceLane(4*bi+2+1);
       skipB ? (mb[]=0;mb[1]=0;);
-      blend>=1 || amp<=0 ? fixed=secondTune[2*bi]==1 :
-        mb[1]>0 ? fixed=fixed && secondTune[2*bi]==1;
+      blend>=1 || amp<=0 ? fixed=mbMode || secondTune[2*bi]==1 :
+        mb[1]>0 ? fixed=fixed && (mbMode || secondTune[2*bi]==1);
       // Use the sounding endpoint's pitch for unmatched peaks.
       amp>0 && mb[1]>0 ? (
         hz*=exp(log(mb[]/hz)*blend);
@@ -1177,7 +1218,7 @@ gmute=flags+192*editB+128+gtrack;
 button(10,59,62,"Mute",gmute[]) ? gmute[]=!gmute[];
 button(72,59,60,"Solo",solo==selected+1) ? solo=solo ? (solo==selected+1 ? 0 : selected+1) : selected+1;
 button(132,59,69,"Reset",0) ? (
-  gt[]=gt[1]=offbase[gtrack]=gmute[]=0;gc[14]=gc[15]=gc[7]=0; memset(gc,0,6); gc[1]=gc[3]=1;
+  pitchModes[64*editB+gtrack]=gt[]=gt[1]=offbase[gtrack]=gmute[]=0;gc[14]=gc[15]=gc[7]=0; memset(gc,0,6); gc[1]=gc[3]=1;
   gi=gmap+gtrack*5; loop(gcount,gi[2]=gi[3]=gi[4]=0;gi+=320;);
 );
 button(213,59,66,"Pitch",lane==0) ? lane=0;
@@ -1205,6 +1246,22 @@ gi=0; loop(9,gfx_line(10+gi*gwidth/8,137,10+gi*gwidth/8,137+gh);gi+=1;);
 gfx_line(10,137+gh/2,10+gwidth,137+gh/2);
 lane==8 ? (
   gcenter=centers[64*editB+gtrack];
+  pm=pitchModes+64*editB+gtrack;
+  sprintf(#laneName,"%s%02d automation",editB ? "B" : "A",gtrack+1);
+  label(10,344,#laneName);
+  button(163,339,90,"Offset st",pm[]==0) ? pm[]=0;
+  button(255,339,77,"Hz",pm[]==1) ? pm[]=1;
+  button(334,339,77,"MIDI",pm[]==2) ? pm[]=2;
+  confirmBank && time_precise()>confirmUntil ? confirmBank=0;
+  mk=0;
+  button(445,339,175,confirmBank==1 ? "Replace A? Click again" : "New manual A",0) ? mk=1;
+  button(625,339,175,confirmBank==2 ? "Replace B? Click again" : "New manual B",0) ? mk=2;
+  mk && !busy ? (
+    confirmBank==mk ? (
+      manualRequest=mk;confirmBank=0;
+      strcpy(#bulkStatus,"Manual bank ready. Select Edit A or Edit B to tune.");
+    ) : (confirmBank=mk;confirmUntil=time_precise()+4;);
+  );
   button(10,137,110,"Relative",gt[]==0) ? gt[]=0;
   button(122,137,110,"Absolute",gt[]==1) ? gt[]=1;
   button(234,137,110,"Anchored",gt[]==2) ? gt[]=2;
@@ -1224,7 +1281,7 @@ lane==8 ? (
   );
   button(580,215,90,"300 Hz",0) ? gt[1]=300;
   button(675,215,90,"440 Hz",0) ? gt[1]=440;
-  label(12,253,gt[]==0 ? "Relative uses the Pitch st control above. The Hz target is inactive." : gt[]==1 ? "Absolute locks frequency. The map still controls activity and strength." : "Anchored preserves source intervals. Global transpose, modulation and drawn pitch still apply.");
+  label(12,253,pm[] ? (autoConnected ? "Absolute automation controls pitch. Bypass Automation to hear the base tuning." : "Waiting for BOAR Automation. Base tuning is active.") : gt[]==0 ? "Relative uses the Pitch st control above. The Hz target is inactive." : gt[]==1 ? "Absolute locks frequency. The map still controls activity and strength." : "Anchored preserves source intervals. Global transpose, modulation and drawn pitch still apply.");
   // One-shot edits leave all 64 slots independently adjustable afterwards.
   ink(0.35,0.86,0.73);label(12,283,editB ? "Apply to B" : "Apply to A");
   bulk=0;
