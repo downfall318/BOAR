@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.3.1 | MIT | downfall318/BOAR
+// v2.4.0 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -143,7 +143,23 @@ function loadexc(h) local(n,ch,sr,j,k,len)(
   );
 );
 // Mode and target Hz per output pair. Centers follow native A/B slots.
-tuneBackup=26000; tuning=25000;centers=25200;accum=25400;
+backups=26000; tuning=25000; secondTune=27000; offsets=27200; undoValid=27400;
+function resetTuning(side)(
+  memset(side ? secondTune : tuning,0,128);
+  memset(offsets+64*side,0,64);undoValid[side]=0;
+);
+function tuned(track,src,idx,modulation) local(t,mode,target,h)(
+  t=(src ? secondTune : tuning)+2*idx; mode=t[];target=clamp(t[1],12,20000);
+  h=track[];
+  h>0 ? (
+    mode==1 ? h=target : (
+      mode==2 ? h*=target/max(0.001,centers[64*src+idx]) :
+        h=440*(h/440)^slider11*2^(offsets[src*64+idx]/12);
+      h*=2^((modulation+track[2])/12);
+    );
+  );h;
+);
+centers=25200;accum=25400;
 function centerRow(ptr) local(j)(
   j=0;loop(64,
     ptr[]>0 && ptr[1]>0 ? (accum[j]+=log(ptr[]);accum[j+64]+=1;);
@@ -158,7 +174,7 @@ function measureMap(ptr,num,dst) local(j)(
   publishCenters(dst);
 );
 function defaults() local(i,p)(
-  hasBackup=0;clearbank(0); memset(tuning,0,128);
+  clearbank(0); resetTuning(0);
   memset(cfg,0,1024);
   i=0; loop(64,p=cfg+i*16; p[1]=1; p[3]=1; i+=1;);
   solo=0;
@@ -182,7 +198,7 @@ function demo() local(i,j,t,p)(
 );
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 function chimes() local(j,k,t,p)(
-  clearbank(1); busy=0; status=0; bframes=0; bspan=300; bduration=6; bpeak=1;
+  resetTuning(1);clearbank(1); busy=0; status=0; bframes=0; bspan=300; bduration=6; bpeak=1;
   memset(secondary,0,301*320);
   j=0; loop(301,
     t=2*$pi*j/300;
@@ -283,7 +299,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
     highest>0 ? (
       publishCenters(centers+64*targetB);
       targetB ? (
-        clearbank(1); bframes=0;
+        resetTuning(1);clearbank(1); bframes=0;
         memcpy(secondary,work,320*count);
         bspan=samples/hop; bduration=samples/rate_in; bpeak=highest; bframes=count;
       ) : (
@@ -298,7 +314,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  waveAt=sendSettings=xerror=0;ex_reset();hasBackup=0;pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
+  waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -357,6 +373,19 @@ tuneVersion==1 ? (
   bframes ? measureMap(secondary,bframes,centers+64);
 );
 
+bankVersion=1;file_var(0,bankVersion);
+bankVersion==1 ? (
+  file_mem(0,secondTune,128);file_mem(0,offsets,128);
+) : (
+  // Older projects stored one tuning per pair. Copy it once using saved pairing.
+  mig=0;loop(64,
+    dest=partner(mig);
+    memcpy(secondTune+2*dest,tuning+2*mig,2);
+    offsets[mig]=offsets[64+dest]=cfg[mig*16+4];
+    cfg[mig*16+5] ? (flags[128+mig]=flags[320+dest]=1;cfg[mig*16+5]=0;);
+    mig+=1;
+  );
+);
 @slider
 slider_show(slider60,slider37==0 || slider37==4);
 slider_show(slider61,slider37==0 || slider37==4);
@@ -604,8 +633,10 @@ step<=0 ? (
     ma=5000; mb=5010;
     readmap(active,frames,pos*(source ? aspan : frames-1),peak,i,ma);
     bi=partner(i);
-    pitchMode=tuning[2*i]; targetHz=clamp(tuning[2*i+1],12,20000);
-    pitchMode==2 && centers[i]>0 ? ma[]*=targetHz/centers[i];
+    drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
+    modulation=slider10+midiShift+response*slider45+drift;
+    ma[]=tuned(ma,0,i,modulation);
+    fixed=tuning[2*i]==1;
     skipA=flags[i] || flags[128+i];
     skipB=flags[192+bi] || flags[320+bi];
     skipA ? (ma[]=0;ma[1]=0;);
@@ -616,12 +647,15 @@ step<=0 ? (
     slider31 && bframes ? blend+=(motion(mt)-blend)*slider33*0.01;
     blend=clamp(blend+(wheel*slider57+ccval*slider54+response*slider44)*0.01,0,1);
     c[7]>0 ? blend=(c[7]-1)*0.01;
+    !bframes ? blend=0;
     browser ? blend=editB && bframes ? 1 : 0;
     c[10]=blend; c[11]=wrap(mt);
     bframes && blend>0 ? (
       readmap(secondary,bframes,c[9]*bspan,bpeak,partner(i),mb);
-      pitchMode==2 && centers[64+bi]>0 ? mb[]*=targetHz/centers[64+bi];
+      mb[]=tuned(mb,1,bi,modulation);
       skipB ? (mb[]=0;mb[1]=0;);
+      blend>=1 || amp<=0 ? fixed=secondTune[2*bi]==1 :
+        mb[1]>0 ? fixed=fixed && secondTune[2*bi]==1;
       // Use the sounding endpoint's pitch for unmatched peaks.
       amp>0 && mb[1]>0 ? (
         hz*=exp(log(mb[]/hz)*blend);
@@ -633,15 +667,11 @@ step<=0 ? (
       );
       amp+=(mb[1]-amp)*blend;
     );
-    muted=solo ? solo!=i+1 : (!browser && (i>=slider9 || c[5]));
+    muted=solo ? solo!=i+1 : (!browser && i>=slider9);
     (blend<=0 && skipA) || (blend>=1 && skipB) || (skipA && skipB) ? muted=1;
     c[12]=amp;
     muted ? (amp=0; v[26]=0; v[40]=0;);
     hz>0 ? (
-      drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
-      pitchMode==1 ? hz=targetHz :
-      pitchMode==2 ? hz*=2^((slider10+midiShift+response*slider45+pitchEdit+drift)/12) :
-      hz=440*(hz/440)^slider11*2^((slider10+midiShift+response*slider45+c[4]+pitchEdit+drift)/12);
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
       qq=clamp(slider12*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
@@ -657,7 +687,7 @@ step<=0 ? (
         );
       );
       v[8]=hz;
-      pitchMode==1 ? v[9]=targetHz;
+      fixed ? v[9]=hz;
       v[9] ? (v[9]+=alpha*(hz-v[9]); v[10]+=alpha*(qq-v[10]);)
            : (v[9]=hz; v[10]=qq;);
       angle=2*$pi*v[9]/srate;
@@ -867,7 +897,7 @@ browser ? (
         gf[gi]=!keepSlot;gf[64+gi]=gf[128+gi]=0;
         gi+=1;
       );
-      solo=0;slider9=64;sliderchange(slider9);needMark=0;
+      solo=0;needMark=0;
     ) : needMark=1;
   );
   button(320,60,105,"Clear marks",0) ? memset(gf+64,0,64);
@@ -901,23 +931,28 @@ browser ? (
 ) : (
 gc=cfg+selected*16;
 gtrack=editB ? partner(selected) : selected;
-button(10,59,62,"Mute",gc[5]) ? gc[5]=!gc[5];
+tbase=editB ? secondTune : tuning;
+offbase=offsets+64*editB;
+tuneBackup=backups+192*editB;
+gt=tbase+2*gtrack;
+gmute=flags+192*editB+128+gtrack;
+button(10,59,62,"Mute",gmute[]) ? gmute[]=!gmute[];
 button(72,59,60,"Solo",solo==selected+1) ? solo=solo ? (solo==selected+1 ? 0 : selected+1) : selected+1;
 button(132,59,69,"Reset",0) ? (
-  tuning[2*selected]=tuning[2*selected+1]=0;gc[14]=gc[15]=gc[7]=0; memset(gc,0,6); gc[1]=gc[3]=1;
+  gt[]=gt[1]=offbase[gtrack]=gmute[]=0;gc[14]=gc[15]=gc[7]=0; memset(gc,0,6); gc[1]=gc[3]=1;
   gi=gmap+gtrack*5; loop(gcount,gi[2]=gi[3]=gi[4]=0;gi+=320;);
 );
 button(213,59,66,"Pitch",lane==0) ? lane=0;
 button(279,59,66,"Gain",lane==1) ? lane=1;
 button(345,59,50,"Q",lane==2) ? lane=2;
-gt=tuning+2*selected;
+
 button(395,59,85,"Tuning",lane==8) ? lane=8;
 gw=(gfx_w-20)/5;
 control(1,10,"Strength dB",gc,-48,18,0);
 control(2,10+gw,"Rate x",gc+1,-4,4,1);
 control(3,10+2*gw,"Offset cycles",gc+2,-1,1,0);
 control(4,10+3*gw,"Q x",gc+3,0.05,5,1);
-gt[]==0 ? control(5,10+4*gw,"Pitch st",gc+4,-36,36,0) : (
+gt[]==0 ? control(5,10+4*gw,"Pitch st",offbase+gtrack,-36,36,0) : (
   sprintf(#freq,"%.1f Hz",gt[1]);button(10+4*gw,92,gw,#freq,lane==8) ? lane=8;
 );
 button(481,59,51,"Map",lane==3) ? lane=3;
@@ -953,27 +988,27 @@ lane==8 ? (
   button(675,215,90,"440 Hz",0) ? gt[1]=440;
   label(12,253,gt[]==0 ? "Relative uses the Pitch st control above. The Hz target is inactive." : gt[]==1 ? "Absolute locks frequency. The map still controls activity and strength." : "Anchored preserves source intervals. Global transpose, modulation and drawn pitch still apply.");
   // One-shot edits leave all 64 slots independently adjustable afterwards.
-  ink(0.35,0.86,0.73);label(12,283,"Apply to all 64");
+  ink(0.35,0.86,0.73);label(12,283,editB ? "Apply to B" : "Apply to A");
   bulk=0;
   button(120,279,120,"Mode only",0) ? bulk=1;
   button(242,279,150,"Keep ratios",0) ? bulk=2;
   button(394,279,155,gt[] ? "Same Hz" : "Same offset",0) ? bulk=3;
-  button(551,279,138,"Undo apply",hasBackup) && hasBackup ? (
-    memcpy(tuning,tuneBackup,128);
-    gi=0;loop(64,cfg[gi*16+4]=tuneBackup[128+gi];gi+=1;);
-    hasBackup=0;strcpy(#bulkStatus,"Restored previous tuning.");
+  button(551,279,138,"Undo apply",undoValid[editB]) && undoValid[editB] ? (
+    memcpy(tbase,tuneBackup,128);
+    gi=0;loop(64,offbase[gi]=tuneBackup[128+gi];gi+=1;);
+    undoValid[editB]=0;strcpy(#bulkStatus,"Restored previous tuning.");
   );
   bulk ? (
-    bulkMode=gt[];bulkHz=gt[1];bulkOffset=gc[4];
+    bulkMode=gt[];bulkHz=gt[1];bulkOffset=offbase[gtrack];
     bulk==2 && (!bulkMode || gcenter<=0) ? (
       strcpy(#bulkStatus,"Choose Absolute or Anchored and a slot with a source center.");
     ) : (
-      memcpy(tuneBackup,tuning,128);hasBackup=1;
+      memcpy(tuneBackup,tbase,128);undoValid[editB]=1;
       gi=changed=clipped=0;
       loop(64,
-        tp=tuning+2*gi;
-        tuneBackup[128+gi]=cfg[gi*16+4];
-        refHz=editB ? centers[64+partner(gi)] : centers[gi];
+        tp=tbase+2*gi;
+        tuneBackup[128+gi]=offbase[gi];
+        refHz=centers[64*editB+gi];
         bulk!=2 || refHz>0 ? (
           tp[]=bulkMode;
           bulk==1 && tp[1]<=0 ? tp[1]=refHz>0 ? clamp(refHz,12,20000) : 440;
@@ -982,7 +1017,7 @@ lane==8 ? (
             tp[1]=clamp(rawHz,12,20000);
             rawHz!=tp[1] ? clipped+=1;
           );
-          bulk==3 ? (bulkMode ? tp[1]=bulkHz : cfg[gi*16+4]=bulkOffset;);
+          bulk==3 ? (bulkMode ? tp[1]=bulkHz : offbase[gi]=bulkOffset;);
           changed+=1;
         );
         gi+=1;
