@@ -1,6 +1,20 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.4.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.5.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+
+## Draw precise automation items in the REAPER arrange view
+
+Use a REAPER build supporting 256 JSFX parameters. Update BOAR.jsfx and load **BOAR Draw Wave.lua** from Actions → Show action list → New action → Load ReaScript. Assign it a shortcut if desired. The 192 new FX parameters are hidden from the plugin slider panel. The action creates only the envelope you ask for.
+
+1. Select the BOAR track. Drag a time selection over the passage. Without a selection the script starts at the edit cursor and defaults to one second.
+2. Run **BOAR Draw Wave**. Choose the BOAR instance on the track (1 = first), slot 1–64, Pitch, Strength or Q, and Sine, Triangle, Square, Saw or Ramp.
+3. For a one-second pitch sweep enter amplitude 5, cycles 1, phase 0, offset 0, seconds 1, points per cycle 128. It starts at center, reaches +5 semitones at 0.25 seconds and −5 at 0.75 seconds. Seconds 0 uses the full selection. The dialog remembers previous entries.
+4. Run again on Strength for the same slot. Try amplitude 6 dB, offset −6 dB and phase 90° for a pulse from 0 down to −12 dB. Q uses octaves, where +1 doubles sharpness for the modal and bandpass models.
+5. Move, trim, loop or edit the automation item in REAPER. The script refuses overlapping items on the same lane. If an envelope is hidden, show the track’s FX envelopes. Use a neutral baseline outside the item.
+
+Pitch and Strength span ±24 semitones and ±24 dB. Q spans ±4 octaves. The lane midpoint (0.5) means no change. Sines use linearly interpolated points. Other shapes use their corners and steps. Positive phase advances the waveform. Pitch automation affects the resulting output slot after source tuning, morph and glide, including Absolute tuning. Strength is an output gain offset, not an excitation trigger. These lanes run on project time and affect the paired output, leaving both sample timelines untouched. Q does not set comb or delay feedback.
+
+The engine interpolates host changes at its control updates, at most 32 samples apart. The local test host supports only 64 parameters. Generator and DSP tests use simulated REAPER calls and extended lane values. Native arrange integration still needs a REAPER check.
 
 ## Emergency mute and body tuning
 
