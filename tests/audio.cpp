@@ -48,6 +48,24 @@ int main(){
   assert(power()>2.8*base);
   set(60,0);for(int j=0;j<8;j++)block(1024,0);
   assert(power()<1e-10);
+  // A hidden bank must still ring when faded up after the impulse.
+  set(2,6);set(10,0);set(12,300);block(512,0);
+  float refA[1024],refB[1024];
+  auto render=[&](double mix,double reveal,float* dst){
+    set(2,3);set(28,mix);block(1024,0);block(128,1);
+    set(28,reveal);block(128,0);block(1024,0);
+    if(dst) std::copy_n(l,1024,dst);
+  };
+  render(0,0,refA);render(100,100,refB);
+  render(50,50,nullptr);
+  double diff=0;
+  for(int j=0;j<1024;j++){
+    diff+=fabs(refA[j]-refB[j]);
+    assert(fabs(l[j]-(refA[j]+refB[j])/sqrt(2.))<1e-5);
+  }
+  assert(diff>.01);
+  render(0,100,nullptr);
+  for(int j=0;j<1024;j++)assert(fabs(l[j]-refB[j])<1e-5);
   ysfx_free(f);
  }
  ysfx_config_free(c);
