@@ -39,9 +39,9 @@ int main(){
  click(170,44);click(155,145);click(705,227);assert(fabs(click()-440)<.1);
  click(500,12);click(155,145);click(600,227);click(420,290);
  assert(fabs(click()-440)<.1);
- set(28,50);assert(fabs(click()-sqrt(300*440))<.1);
+ set(28,50);click();assert(fabs(v("firstA")-300)<.1 && fabs(v("firstB")-440)<.1);
  click(35,65);set(28,100);assert(fabs(click()-440)<.1&&v("liveCount")==1);
- set(28,0);click();assert(v("liveCount")==0);
+ set(28,0);click();assert(v("liveCount")==1 && v("firstMix")==0);
  click(35,65);assert(fabs(click()-300)<.1);
  auto pair=ysfx_save_state(f);click(705,227);
  assert(ysfx_load_state(f,pair));assert(fabs(click()-300)<.1);
