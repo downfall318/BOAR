@@ -1,20 +1,22 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.5.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.6.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
 
 ## Draw precise automation items in the REAPER arrange view
 
-Use a REAPER build supporting 256 JSFX parameters. Update BOAR.jsfx and load **BOAR Draw Wave.lua** from Actions → Show action list → New action → Load ReaScript. Assign it a shortcut if desired. The 192 new FX parameters are hidden from the plugin slider panel. The action creates only the envelope you ask for.
+Use a REAPER build supporting 256 JSFX parameters. Install **BOAR Automation.jsfx** and update **BOAR.jsfx** together. Put BOAR Automation directly above BOAR in the same track's serial FX chain, after any excitation extractor. Update BOAR Link if you use it. Load **BOAR Draw Wave.lua** from Actions → Show action list → New action → Load ReaScript.
+
+The companion has 256 hidden FX parameters. Each source has 64 slots with independent Pitch and Strength offsets. The action creates only the requested envelope.
 
 1. Select the BOAR track. Drag a time selection over the passage. Without a selection the script starts at the edit cursor and defaults to one second.
-2. Run **BOAR Draw Wave**. Choose the BOAR instance on the track (1 = first), slot 1–64, Pitch, Strength or Q, and Sine, Triangle, Square, Saw or Ramp.
+2. Run **BOAR Draw Wave**. Choose the Automation instance on the track (1 = first companion), slot 1–64, A Pitch, A Strength, B Pitch or B Strength, and Sine, Triangle, Square, Saw or Ramp.
 3. For a one-second pitch sweep enter amplitude 5, cycles 1, phase 0, offset 0, seconds 1, points per cycle 128. It starts at center, reaches +5 semitones at 0.25 seconds and −5 at 0.75 seconds. Seconds 0 uses the full selection. The dialog remembers previous entries.
-4. Run again on Strength for the same slot. Try amplitude 6 dB, offset −6 dB and phase 90° for a pulse from 0 down to −12 dB. Q uses octaves, where +1 doubles sharpness for the modal and bandpass models.
+4. Run again on A Strength for the same slot. Try amplitude 6 dB, offset −6 dB and phase 90° for a pulse from 0 down to −12 dB.
 5. Move, trim, loop or edit the automation item in REAPER. The script refuses overlapping items on the same lane. If an envelope is hidden, show the track’s FX envelopes. Use a neutral baseline outside the item.
 
-Pitch and Strength span ±24 semitones and ±24 dB. Q spans ±4 octaves. The lane midpoint (0.5) means no change. Sines use linearly interpolated points. Other shapes use their corners and steps. Positive phase advances the waveform. Pitch automation affects the resulting output slot after source tuning, morph and glide, including Absolute tuning. Strength is an output gain offset, not an excitation trigger. These lanes run on project time and affect the paired output, leaving both sample timelines untouched. Q does not set comb or delay feedback.
+Pitch spans ±24 semitones and Strength spans ±24 dB. The midpoint (0.5) means no change. Pitch offsets apply after source tuning, including Absolute, before morph and glide. Strength adjusts gain. B lanes follow the original B slot through pairing. With both peaks present, a +12 semitone A offset contributes +6 at 50% morph and zero at 100% B. Use Hear A or Hear B to isolate one side. Existing 2.5 output envelopes including Q still apply after morph.
 
-The engine interpolates host changes at its control updates, at most 32 samples apart. The local test host supports only 64 parameters. Generator and DSP tests use simulated REAPER calls and extended lane values. Native arrange integration still needs a REAPER check.
+The companion sends private MIDI SysEx to BOAR. Keep MIDI routing enabled between them. Bypass both together if routing MIDI to external gear, since a bypassed bank cannot consume the messages. Bypassing just Automation resets its offsets. Each audio block carries a linear ramp from the first to the last value per active lane, sampled at most 32 samples apart. Use smaller audio blocks for fast shapes or sharp steps. The local test host covers the first 16 slots and the generator tests mock the arrange API. Verify all 64 slots in REAPER.
 
 ## Emergency mute and body tuning
 
@@ -46,10 +48,11 @@ Older shared tuning settings are copied to both sources on load. Replacing a map
 Download the repository ZIP. In REAPER open **Options → Show REAPER resource path in explorer/finder**. Copy the following into the same directory under **Effects**, keeping the shared subdirectory intact. When upgrading, use the existing BOAR directory so old projects still find it.
 
 - BOAR.jsfx
+- BOAR Automation.jsfx
 - BOAR Excitation Extractor.jsfx
 - shared/excitation.jsfx-inc
 
-Both effects require the shared file. Create **Data/BOAR** under the resource root for the optional WAV menu. Refresh the FX browser. For automatic pairing, copy **BOAR Link.lua** to Scripts and load it in the Actions list using New action → Load ReaScript. No Python is required.
+The bank and extractor require the shared file. Create **Data/BOAR** under the resource root for the optional WAV menu. Refresh the FX browser. For automatic pairing, copy **BOAR Link.lua** to Scripts and load it in the Actions list using New action → Load ReaScript. No Python is required.
 
 ## Render one excitation and play it through a sampler
 
@@ -59,7 +62,7 @@ Both effects require the shared file. Create **Data/BOAR** under the resource ro
 
 ## Live pairing
 
-Select the audio track and run **BOAR Link**. It inserts the extractor immediately before the first top-level BOAR, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Drop destination and link** on BOAR. Choose A or B with the same number to change the map destination. No link is needed for the render workflow.
+Select the audio track and run **BOAR Link**. It inserts the extractor before the first top-level BOAR and its adjacent automation companion, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Drop destination and link** on BOAR. Choose A or B with the same number to change the map destination. No link is needed for the render workflow.
 
 Audio travels through the normal FX chain. A link number carries settings, a heartbeat and the first eight slot frequencies. Each active pair needs its own number (1–16). The script checks top-level track and master FX across open projects. For containers, take FX or duplicated tracks, verify numbers manually. Linked status confirms activity, not the audio route. A bypassed or sleeping instance may disappear after a quarter second of processing.
 
