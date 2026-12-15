@@ -1,5 +1,6 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.9.0 | MIT | downfall318/BOAR
+// v3.0.0 | MIT | downfall318/BOAR
+options:maxmem=8912896
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -31,23 +32,23 @@ slider25:1<0,1,1{Off,On}>Wet soft clip
 
 slider26:0<0,1,1{Off,Drawn position}>Project sequence
 slider27:16<0.1,300,0.1>Sequence length (s)
-slider28:0<0,100,0.01>Morph A to B (%)
+slider28:0<0,100,0.01>Crossfade A to B (%)
 slider29:0<0,1,1{Follow A,Independent}>B cursor
 slider30:50<0,100,0.01>Independent B position (%)
-slider31:0<0,3,1{Off,Sine,Wander,Drawn}>Morph motion
-slider32:24<0.1,600,0.1>Morph period (s)
+slider31:0<0,3,1{Off,Sine,Wander,Drawn}>Crossfade motion
+slider32:24<0.1,600,0.1>Crossfade period (s)
 slider33:100<0,100,0.1>Motion depth (%)
 slider34:0<0,100,0.1>Mode phase spread (%)
-slider35:0<0,1,1{Free,Project}>Morph clock
+slider35:0<0,1,1{Free,Project}>Crossfade clock
 slider36:150<5,3000,1>Crossfade (ms)
-slider37:0<0,6,1{Play and import,Resonators,Morph,Levels and transitions,All,Input response,MIDI performance}>Controls
+slider37:0<0,5,1{Play and import,Resonators,Crossfade,Levels and transitions,Input response,MIDI performance}>Controls
 slider38:0<0,1,1{Off,On}>Input follower
 slider39:-54<-96,-6,1>Floor (dBFS)
 slider40:42<1,96,1>Range above floor (dB)
 slider41:30<0.1,2000,0.1>Attack (ms)
 slider42:500<1,8000,1>Release (ms)
 slider43:0<-100,100,0.1>Position response (%)
-slider44:0<-100,100,0.1>Morph response (%)
+slider44:0<-100,100,0.1>Crossfade response (%)
 slider45:0<-36,36,0.01>Pitch response (st)
 slider46:0<-5,5,0.01>Q response (octaves)
 slider47:0<0,1,1{Off,On}>MIDI control
@@ -57,10 +58,10 @@ slider50:0<-100,100,1>Note tracking (%)
 slider51:2<0,48,0.1>Pitch wheel range (st)
 slider52:1<0,119,1>Controller number
 slider53:0<-100,100,0.1>CC to position (%)
-slider54:0<-100,100,0.1>CC to morph (%)
+slider54:0<-100,100,0.1>CC to crossfade (%)
 slider55:0<-5,5,0.01>CC to Q (octaves)
 slider56:0<-100,100,0.1>Wheel to position (%)
-slider57:0<-100,100,0.1>Wheel to morph (%)
+slider57:0<-100,100,0.1>Wheel to crossfade (%)
 slider58:0<0,1,1{Standard,Super resolution}>Analysis for next import
 slider59:0<0,33,1{A,B,A link 1,B link 1,A link 2,B link 2,A link 3,B link 3,A link 4,B link 4,A link 5,B link 5,A link 6,B link 6,A link 7,B link 7,A link 8,B link 8,A link 9,B link 9,A link 10,B link 10,A link 11,B link 11,A link 12,B link 12,A link 13,B link 13,A link 14,B link 14,A link 15,B link 15,A link 16,B link 16}>Drop destination and link
 slider60:0<0,2,1{Live resonators,Listen to map,Live plus map}>Audition
@@ -307,7 +308,7 @@ function db(x)(exp(x*0.11512925465));
 // 4096 rows of 64 [Hz, amplitude, pitch edit, gain edit, Q edit].
 // Double buffer the map so analysis never feeds incomplete rows to DSP.
 mapA=131072; mapB=1441792; secondary=2752512; delays=4063232; audio=4587520;
-seq=4000; cfg=9000; voices=11000; fftbuf=65536; mag=16000; peaks=30000;
+seq=4000; cfg=9000; voices=55000; fftbuf=65536; mag=16000; peaks=30000;
 liveList=8200; curve=6000;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
@@ -545,7 +546,7 @@ function laneValue(num,t) local(ptr)(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=0; panic(); memset(voices,0,3072);
+  manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=0; panic(); memset(voices,0,6144);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -620,12 +621,12 @@ bankVersion==1 ? (
 pitchVersion=1;file_var(0,pitchVersion);
 pitchVersion==1 ? file_mem(0,pitchModes,128) : memset(pitchModes,0,128);
 @slider
-slider_show(slider60,slider37==0 || slider37==4);
-slider_show(slider61,slider37==0 || slider37==4);
-slider_show(slider62,slider37==0 || slider37==4);
-slider_show(slider58,slider37==0 || slider37==4);
-slider_show(slider59,slider37==0 || slider37==4);
-showPage=slider37==6 || slider37==4;
+slider_show(slider60,slider37==0);
+slider_show(slider61,slider37==0);
+slider_show(slider62,slider37==0);
+slider_show(slider58,slider37==0);
+slider_show(slider59,slider37==0);
+showPage=slider37==5;
 slider_show(slider47,showPage);
 slider_show(slider48,showPage);
 slider_show(slider49,showPage);
@@ -637,7 +638,7 @@ slider_show(slider54,showPage);
 slider_show(slider55,showPage);
 slider_show(slider56,showPage);
 slider_show(slider57,showPage);
-showPage=slider37==5 || slider37==4;
+showPage=slider37==4;
 slider_show(slider38,showPage);
 slider_show(slider39,showPage);
 slider_show(slider40,showPage);
@@ -648,7 +649,7 @@ slider_show(slider44,showPage);
 slider_show(slider45,showPage);
 slider_show(slider46,showPage);
 // Keep source, action and page selection visible on every page.
-showPage=slider37==0 || slider37==4;
+showPage=slider37==0;
 slider_show(slider3,showPage);
 slider_show(slider4,showPage);
 slider_show(slider5,showPage);
@@ -658,7 +659,7 @@ slider_show(slider8,showPage);
 slider_show(slider23,showPage);
 slider_show(slider26,showPage);
 slider_show(slider27,showPage);
-showPage=slider37==1 || slider37==4;
+showPage=slider37==1;
 slider_show(slider9,showPage);
 slider_show(slider10,showPage);
 slider_show(slider11,showPage);
@@ -669,7 +670,7 @@ slider_show(slider15,showPage);
 slider_show(slider16,showPage);
 slider_show(slider17,showPage);
 slider_show(slider24,showPage);
-showPage=slider37==2 || slider37==4;
+showPage=slider37==2;
 slider_show(slider28,showPage);
 slider_show(slider29,showPage);
 slider_show(slider30,showPage);
@@ -678,7 +679,7 @@ slider_show(slider32,showPage);
 slider_show(slider33,showPage);
 slider_show(slider34,showPage);
 slider_show(slider35,showPage);
-showPage=slider37==3 || slider37==4;
+showPage=slider37==3;
 slider_show(slider18,showPage);
 slider_show(slider19,showPage);
 slider_show(slider20,showPage);
@@ -697,10 +698,10 @@ slider2==7 ? (
   sliderchange(-1);
 );
 slider2==6 ? chimes();
-slider2==5 ? (busy=0; bframes=0; status=0;);
+slider2==5 ? (busy=0; bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
 slider2==1 || slider2==4 ? startanalysis(file_open(slider1));
 slider2==2 ? (demo(); status=0;);
-slider2==3 ? (memset(voices,0,3072); panic(););
+slider2==3 ? (memset(voices,0,6144); panic(););
 slider2!=0 ? (slider2=0; sliderchange(slider2););
 
 @block
@@ -742,9 +743,10 @@ linked && !wasLinked ? (
 wasLinked=linked;
 ex_prepare(xp);
 xi=0;loop(8,
-  xhz=voices[xi*48+9];
+  xbank=bframes && cfg[xi*16+10]>0.5;
+  xhz=voices[(xi+64*xbank)*48+9];
   ex_tune(xi,xhz,xp[2]);
-  busptr ? gmem[busptr+48+xi]=cfg[xi*16+12]>0 ? xhz : 0;
+  busptr ? gmem[busptr+48+xi]=cfg[xi*16+12+xbank]>0 ? xhz : 0;
   xi+=1;
 );
 busptr ? (
@@ -836,6 +838,7 @@ function ring(p,l,r,weight) local(x,y)(
   x=p[]; y=p[2];
   p[]=p[4]*x-p[5]*p[1]+l*p[7]; p[1]=p[5]*x+p[4]*p[1];
   p[2]=p[4]*y-p[5]*p[3]+r*p[7]; p[3]=p[5]*y+p[4]*p[3];
+  weight*=mixGain;
   outL+=weight*p[]*p[6]*(1-p[12]); outR+=weight*p[2]*p[6]*(1+p[12]);
 );
 function bandpass(p,q,x) local(y)(
@@ -856,7 +859,7 @@ function exchange(p,q) local(j,tmp)(
 );
 // Stop DSP at the next sample, keeping import, editor and MIDI thru active.
 killPending ? (
-  memset(voices,0,3072);memset(8000,0,64);
+  memset(voices,0,6144);memset(8000,0,128);
   panic();ex_reset();response=envelope=liveCount=toneMix=listenMix=0;
   waveAt=0;resumeGain=0;step=0;killPending=0;
 );
@@ -895,25 +898,17 @@ step<=0 ? (
   base=(slider4+wheel*slider56+ccval*slider53+slider43*response)*0.01;
   cursor=lo+span*scan(base+held);
   alpha=1-exp(-1000*step/(srate*slider15));
+  // Each bank has its own filter history, delay lines and normalization.
+  liveCount=bank=0;
+  loop(bframes ? 2 : 1,
   norm=0; i=0;
   loop(64,
-    c=cfg+i*16; v=voices+i*48;
+    c=cfg+i*16; voiceIndex=i+64*bank; v=voices+voiceIndex*48;
     alg=c[14] ? c[14]-1 : body[];
     alg!=v[42] ? (memset(v,0,48); v[42]=alg;);
     pos=lo+span*scan(base+c[2]+held*c[1]+slider16*0.01*(wrap(i*0.618)-0.5));
     c[8]=pos;
-    ma=5000; mb=5010;
-    readmap(active,frames,pos*(source ? aspan : frames-1),peak,i,ma);
     bi=partner(i);
-    drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
-    modulation=slider10+midiShift+response*slider45+drift;
-    maMode=autoConnected ? pitchModes[0+i] : 0;
-    ma[]=lanePitch(tuned(ma,0,i,modulation),maMode,4*i); ma[3]+=sourceLane(4*i+1);
-    fixed=maMode || tuning[2*i]==1;
-    skipA=flags[i] || flags[128+i];
-    skipB=flags[192+bi] || flags[320+bi];
-    skipA ? (ma[]=0;ma[1]=0;);
-    hz=ma[]; amp=ma[1]; pitchEdit=ma[2]; gainEdit=ma[3]; qEdit=ma[4];
     c[9]=slider29 ? slider30*0.01 : pos;
     blend=slider28*0.01;
     mt=motionTime+slider34*0.01*wrap(i*0.618033989);
@@ -923,27 +918,32 @@ step<=0 ? (
     !bframes ? blend=0;
     browser ? blend=editB && bframes ? 1 : 0;
     c[10]=blend; c[11]=wrap(mt);
-    bframes && blend>0 ? (
-      readmap(secondary,bframes,c[9]*bspan,bpeak,partner(i),mb);
-      mbMode=autoConnected ? pitchModes[64+bi] : 0;
-      mb[]=lanePitch(tuned(mb,1,bi,modulation),mbMode,4*bi+2); mb[3]+=sourceLane(4*bi+2+1);
-      skipB ? (mb[]=0;mb[1]=0;);
-      blend>=1 || amp<=0 ? fixed=mbMode || secondTune[2*bi]==1 :
-        mb[1]>0 ? fixed=fixed && (mbMode || secondTune[2*bi]==1);
-      // Use the sounding endpoint's pitch for unmatched peaks.
-      amp>0 && mb[1]>0 ? (
-        hz*=exp(log(mb[]/hz)*blend);
-        pitchEdit+=blend*(mb[2]-pitchEdit);
-        gainEdit+=blend*(mb[3]-gainEdit);
-        qEdit+=blend*(mb[4]-qEdit);
-      ) : mb[1]>0 ? (
-        hz=mb[]; pitchEdit=mb[2]; gainEdit=mb[3]; qEdit=mb[4];
-      );
-      amp+=(mb[1]-amp)*blend;
+    // Smooth output weights only. The silent bank still receives excitation.
+    targetMix=bank ? sin(blend*$pi*0.5) : cos(blend*$pi*0.5);
+    v[19]=(targetMix-v[18])/step;
+    ma=5000;
+    drift=slider24*0.01*sin(elapsed*(0.23+0.031*i)+i);
+    modulation=slider10+midiShift+response*slider45+drift;
+    bank ? (
+      readmap(secondary,bframes,c[9]*bspan,bpeak,bi,ma);
+      maMode=autoConnected ? pitchModes[64+bi] : 0;
+      ma[]=lanePitch(tuned(ma,1,bi,modulation),maMode,4*bi+2);
+      ma[3]+=sourceLane(4*bi+3);
+      fixed=maMode || secondTune[2*bi]==1;
+      skipped=flags[192+bi] || flags[320+bi];
+    ) : (
+      readmap(active,frames,pos*(source ? aspan : frames-1),peak,i,ma);
+      maMode=autoConnected ? pitchModes[i] : 0;
+      ma[]=lanePitch(tuned(ma,0,i,modulation),maMode,4*i);
+      ma[3]+=sourceLane(4*i+1);
+      fixed=maMode || tuning[2*i]==1;
+      skipped=flags[i] || flags[128+i];
     );
+    skipped ? (ma[]=0;ma[1]=0;);
+    hz=ma[]; amp=ma[1]; pitchEdit=ma[2]; gainEdit=ma[3]; qEdit=ma[4];
     muted=solo ? solo!=i+1 : (!browser && i>=slider9);
-    (blend<=0 && skipA) || (blend>=1 && skipB) || (skipA && skipB) ? muted=1;
-    c[12]=amp;
+    skipped ? muted=1;
+    c[12+bank]=amp;
     muted ? (amp=0; v[26]=0; v[40]=0;);
     hz>0 ? (
       hz>srate*0.46 || hz<12 ? amp=0;
@@ -996,16 +996,20 @@ step<=0 ? (
     v[12]=slider17*0.01*(wrap(i*0.618+0.5)*2-1);
     i+=1;
   );
-  firsthz=voices[9];
-  fadeleft=voices[40];
   scale=slider14==0 ? 1/sqrt(max(0.000001,norm)) : 1/sqrt(slider9);
-  liveCount=0; i=0; loop(64,
+  i=64*bank; loop(64,
     v=voices+i*48; v[13]=(v[11]*scale-v[6])/step;
     v[11]>0 || abs(v[6])>0.00000001 || v[26]>0 ? (
       liveList[liveCount]=i; liveCount+=1;
     ) : (memset(v,0,4); v[6]=v[45]=0;);
     i+=1;
   );
+  bank+=1;
+  );
+  firstMix=cfg[10];
+  firstA=voices[9]; firstB=bframes ? voices[3072+9] : 0;
+  firsthz=firstMix>0.5 ? firstB : firstA;
+  fadeleft=voices[40];
   drive=db(slider19); noise=slider18<=-90 ? 0 : db(slider18);
   toneLevel=db(slider62);
   cutoff=body[3]>=1 ? 1 : 1-exp(-2*$pi*100*200^body[3]/srate);
@@ -1052,21 +1056,21 @@ body[4]>0 ? (
 );
 outL=outR=toneSum=0;
 li=0; loop(liveCount,
-  i=liveList[li]; v=voices+i*48; v[6]+=v[13];
+  i=liveList[li]; v=voices+i*48; v[6]+=v[13]; v[18]+=v[19]; mixGain=v[18];
   ((browser ? !hearLive : slider60) || toneMix>0.00001) && v[9]>0 ? (
     // Separate phase survives jumps between resonator voices.
     phaseSlot=8000+i;
     phaseSlot[]=wrap(phaseSlot[]+v[9]/srate);
-    toneSum+=sin(2*$pi*phaseSlot[])*v[6];
+    toneSum+=sin(2*$pi*phaseSlot[])*v[6]*mixGain;
   );
   alg=v[42];
   alg==1 || alg==2 || alg==3 ? (
     alg==1 ? (yl=bandpass(v,0,left);yr=bandpass(v,2,right);) : (
-      buf=delays+i*8192;
+      buf=i<64 ? delays+i*8192 : 8388608+(i-64)*8192;
       yl=echo(v,buf,0,left);yr=echo(v,buf+4096,2,right);
       v[43]=(v[43]+1)&4095; v[45]=min(4096,v[45]+1);
     );
-    outL+=yl*v[6]*(1-v[12]);outR+=yr*v[6]*(1+v[12]);
+    outL+=yl*mixGain*v[6]*(1-v[12]);outR+=yr*mixGain*v[6]*(1+v[12]);
   ) : (
   alg==4 && !(i&1) && v[90]==4 && v[59]>0 ? exchange(v,v+48);
   v[40]>0 ? (
@@ -1200,10 +1204,10 @@ browser ? (
       );
       solo==oi+1 ? ink(0.7,0.36,0.07) : gf[64+gi] ? ink(0.07,0.39,0.33) : ink(0.13,0.19,0.25);
       gfx_rect(gx,gy,gw-3,gh-2);
-      gf[128+gi] || !gc[12] ? ink(0.54,0.59,0.65) : ink(1,1,1);
-      sprintf(#slot,"%02d  %d Hz",gi+1,gc[12] ? voices[oi*48+9] : 0);
+      gf[128+gi] || !gc[12+editB] ? ink(0.54,0.59,0.65) : ink(1,1,1);
+      sprintf(#slot,"%02d  %d Hz",gi+1,gc[12+editB] ? voices[(oi+64*editB)*48+9] : 0);
       label(gx+3,gy+3,#slot);
-      ink(0.4,0.85,0.74);gfx_rect(gx,gy+gh-5,(gw-3)*sqrt(min(1,gc[12])),2);
+      ink(0.4,0.85,0.74);gfx_rect(gx,gy+gh-5,(gw-3)*sqrt(min(1,gc[12+editB])),2);
       shown+=1;
     );gi+=1;
   );
@@ -1238,7 +1242,7 @@ gt[]==0 ? control(5,10+4*gw,"Pitch st",offbase+gtrack,-36,36,0) : (
 );
 button(481,59,51,"Map",lane==3) ? lane=3;
 button(532,59,80,"Sequence",lane==4) ? lane=4;
-button(605,59,58,"Morph",lane==5) ? lane=5;
+button(605,59,58,"Fade",lane==5) ? lane=5;
 button(665,59,60,"Body",lane==6) ? lane=6;
 button(727,59,88,"Excitation",lane==7) ? lane=7;
 gwidth=max(1,gfx_w-20); gh=max(10,gfx_h-173-(bframes ? 61 : 0));
@@ -1269,12 +1273,12 @@ lane==8 ? (
   button(234,137,110,"Anchored",gt[]==2) ? gt[]=2;
   gt[1]<=0 ? gt[1]=gcenter>0 ? clamp(gcenter,12,20000) : 440;
   button(350,137,110,"Use center",0) && gcenter>0 ? gt[1]=clamp(gcenter,12,20000);
-  button(465,137,100,"Use live",0) && voices[48*selected+9]>0 ? gt[1]=clamp(voices[48*selected+9],12,20000);
+  button(465,137,100,"Use live",0) && voices[48*(selected+64*editB)+9]>0 ? gt[1]=clamp(voices[48*(selected+64*editB)+9],12,20000);
   gpress && hit(10,175,gwidth,30) ? gdrag=31;
   gdrag==31 && gdown ? gt[1]=floor(120*exp(log(20000/12)*clamp((mouse_x-10)/gwidth,0,1))+0.5)/10;
   ink(0.13,0.19,0.25);gfx_rect(10,175,gwidth,30);
   ink(0.07,0.4,0.35);gfx_rect(10,175,gwidth*log(gt[1]/12)/log(20000/12),30);
-  ink(1,1,1);sprintf(#tune,"Target %.2f Hz     /     Source center %.2f Hz     /     Live %.2f Hz",gt[1],gcenter,voices[48*selected+9]);label(17,182,#tune);
+  ink(1,1,1);sprintf(#tune,"Target %.2f Hz     /     Source center %.2f Hz     /     Live %.2f Hz",gt[1],gcenter,voices[48*(selected+64*editB)+9]);label(17,182,#tune);
   gi=0;loop(8,
     gdelta=gi<4 ? -(10^(2-gi)) : 10^(gi-5);
     sprintf(#delta,"%.1f",gdelta);
@@ -1438,7 +1442,7 @@ gi=0; loop(gn,
 gx=10+(gseq ? (lane==5 ? gc[11] : seqhead) : gpos)*gwidth; ink(1,0.68,0.29); gfx_line(gx,137,gx,137+gh);
 sprintf(#hint,"Draw +/- %d %s    |    Right-click to reset    |    Blue = source level",glimit,lane==0 ? "st" : lane==1 ? "dB" : "octaves of Q");
 gseq ? strcpy(#hint,"Draw sample position over project time   /   Enable Project sequence above");
-lane==5 ? strcpy(#hint,"A at bottom, B at top    |    Set Morph motion to Drawn    |    Right-click to reset");
+lane==5 ? strcpy(#hint,"A at bottom, B at top    |    Set Crossfade motion to Drawn    |    Right-click to reset");
 label(10,gh+145,#hint);
 );
 bframes && lane<6 ? (
