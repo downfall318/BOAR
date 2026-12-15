@@ -1,5 +1,5 @@
 desc:BOAR Automation
-// v2.6.0 | MIT | downfall318/BOAR
+// v2.7.0 | MIT | downfall318/BOAR
 slider1:0.5<0,1,0.000001>-BOAR A 01 Pitch
 slider2:0.5<0,1,0.000001>-BOAR A 01 Strength
 slider3:0.5<0,1,0.000001>-BOAR B 01 Pitch
@@ -260,14 +260,14 @@ slider256:0.5<0,1,0.000001>-BOAR B 64 Strength
 @init
 probe=slider(256);slider(256)=0.5;wide=slider(256)==0.5;slider(256)=probe;
 buf=1024;
-buf[]=240;buf[1]=125;buf[2]=66;buf[3]=79;buf[4]=65;buf[5]=82;buf[6]=1;
-function pack14(p,x) local(k)(
-  k=max(1,min(16383,8192+floor(16382*(x-0.5)+0.5)));
-  p[]=k&127;p[1]=k>>7;
+buf[]=240;buf[1]=125;buf[2]=66;buf[3]=79;buf[4]=65;buf[5]=82;buf[6]=2;
+function pack21(p,x) local(k)(
+  k=max(1,min(2097151,1048576+floor(2097150*(x-0.5)+0.5)));
+  p[]=k&127;p[1]=(k>>7)&127;p[2]=k>>14;
 );
 
 @block
-// One private SysEx frame per non-neutral block. Ordinary MIDI passes through.
+// One private SysEx frame per block including a neutral heartbeat. Ordinary MIDI passes through.
 n=7;i=0;
 loop(wide ? 256 : 64,
   a=b=slider(i+1);
@@ -275,13 +275,13 @@ loop(wide ? 256 : 64,
     t==0 ? a=y;
     b=y;
   );
-  (abs(a-0.5)>0.00003 || abs(b-0.5)>0.00003) ? (
+  (abs(a-0.5)>0.00000025 || abs(b-0.5)>0.00000025) ? (
     p=buf+n;p[]=i&127;p[1]=i>>7;
-    pack14(p+2,a);pack14(p+4,b);n+=6;
+    pack21(p+2,a);pack21(p+5,b);n+=8;
   );
   i+=1;
 );
-n>7 ? (buf[n]=247;midisend_buf(0,buf,n+1););
+buf[n]=247;midisend_buf(0,buf,n+1);
 while((bytes=midirecv_buf(off,4096,2048))>0)(midisend_buf(off,4096,bytes););
 
 @sample
@@ -291,8 +291,8 @@ spl0=spl0;spl1=spl1;
 gfx_clear=0x28231f;
 gfx_setfont(1,"Arial",16);
 gfx_set(0.4,0.9,0.8,1);gfx_x=12;gfx_y=10;
-gfx_printf("BOAR Automation     |     %d active lanes",(n-7)/6);
+gfx_printf("BOAR Automation     |     %d active lanes",(n-7)/8);
 gfx_set(1,1,1,1);gfx_x=12;gfx_y=40;
-gfx_drawstr("Place directly before BOAR 2.6 in the FX chain.");
+gfx_drawstr("Place directly before BOAR 2.7 in the FX chain.");
 gfx_x=12;gfx_y=68;
 gfx_drawstr(wide ? "Run BOAR Draw Wave to edit A/B pitch and strength." : "Limited host. Only slots 1 to 16 are available.");
