@@ -1,120 +1,198 @@
 # BOAR · Bank Of Automated Resonators
 
-**3.0.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**Version 3.0.0 for REAPER** · Turn a recording into a moving set of resonances, then play them with a synth, a guitar, noise or BOAR’s built-in string. Banks A and B each have 64 resonators. They process the same input independently, so you can crossfade between them without sliding one pitch into another.
+
+[Download ZIP](https://github.com/downfall318/BOAR/archive/refs/heads/main.zip) · [Install](#installation) · [First sound](#first-sound) · [Hear both banks](#hear-both-banks) · [Import a WAV](#import-a-wav) · [Automation](#automation-setup) · [Troubleshooting](#troubleshooting)
+
+## Installation
+
+Use a current version of REAPER with [256-parameter JSFX support](https://www.reaper.fm/sdk/js/js.php) for all automation lanes. BOAR runs inside REAPER. You can try it with no additional plugins, scripts, samples or Python.
+
+1. [Download the main branch ZIP](https://github.com/downfall318/BOAR/archive/refs/heads/main.zip) and extract it. Open the extracted **BOAR-main** folder.
+2. In the REAPER installation you use, choose **Options → Show REAPER resource path in explorer/finder**. Keep that folder open. This also locates the correct folder for a portable installation.
+3. Inside that resource folder, open **Effects** and create a folder named **BOAR**. Copy **BOAR.jsfx** and the entire **shared** folder into it. Keep the file names and extensions intact.
+4. Check the two paths below. Both start at the REAPER resource folder.
+
+| Required path | Purpose |
+| --- | --- |
+| `Effects/BOAR/BOAR.jsfx` | Main effect, editor and built-in demos |
+| `Effects/BOAR/shared/excitation.jsfx-inc` | DSP code imported by the main effect and extractor |
+
+**Finish setup**
+
+1. Restart REAPER. Open a track’s **FX** window, choose **Add**, search for **BOAR** and insert **JS: BOAR - Bank Of Automated Resonators**. The shared file loads automatically.
+2. Follow [First sound](#first-sound) before adding any optional tools.
+
+### Optional files
+
+Copy only what you plan to use. All paths are relative to the same REAPER resource folder.
+
+| To do this | Copy or create |
+| --- | --- |
+| Automate pitch and strength separately for A and B | `Effects/BOAR/BOAR Automation.jsfx` |
+| Extract excitation upstream or render a residual WAV | `Effects/BOAR/BOAR Excitation Extractor.jsfx` |
+| Insert and pair the extractor automatically | `Scripts/BOAR Link.lua` |
+| Add sine, square or triangle shapes to automation points | `Scripts/BOAR Wave Menu.lua` |
+| Choose recordings from the **Source WAV** dropdown | Create `Data/BOAR/` and put mono or stereo WAVs there. Drag-and-drop also works without this folder. |
+
+For each Lua script, open **Actions → Show action list**, choose the **Main** section, then **New action → Load ReaScript** and select the copied file. Run it from the Actions list or assign a shortcut. The **Wave Menu** works with a selected envelope without SWS. SWS adds mouse targeting.
+
+### FX order
+
+Read each row from left to right on one track. For an audio item, the item itself supplies the input. For a virtual instrument, insert the instrument first.
+
+| Setup | Signal path |
+| --- | --- |
+| Basic | Instrument or audio → BOAR |
+| Per-bank automation | Instrument or audio → BOAR Automation → BOAR |
+| Linked extraction | Instrument or audio → BOAR Excitation Extractor → BOAR |
+| All optional effects | Instrument or audio → BOAR Excitation Extractor → BOAR Automation → BOAR |
+
+Keep **BOAR Automation** immediately before the bank with MIDI passing between them. The Lua actions run from REAPER’s Actions list. **BOAR Link** pairs the extractor with the bank. Install the automation effect separately if you need it.
+
+### Upgrade an existing installation
+
+Save a project copy and back up the old files. Close REAPER and replace files **in their existing locations** so projects keep finding the same effect. Update the shared folder and any optional tools from the same ZIP. Component version comments can differ. Avoid leaving a second copy in another Effects folder.
+
+- **Moving from Morph to Crossfade** — Existing slider 28 envelopes now fade independent audio outputs. A project that used Morph for pitch glides will sound different. Keep the old installation available if you need the original sound.
+- **Controls** — All has been removed. Check saved page choices and page automation. Input response is now 4 and MIDI performance is 5.
+- **Dry level** — Older projects may recall zero on slider 63. Set Dry to −1 for the original inverse Wet behavior.
+- **Older 16-slot maps** — Set Modes to 64 and reanalyze the original WAV to populate additional slots. Save a copy before replacing a map.
+
+## First sound
+
+Use a fresh instance on an empty track. Lower your monitor level, start playback and leave **Audition** above the grid off.
+
+1. In **Controls → Play and import**, leave the **Audition** dropdown on **Live resonators**.
+2. In the graphical editor below the sliders, click **Body → Pluck**. You should hear a short ringing sound through the built-in A map. Resize the editor to at least 820 × 380 pixels if the buttons are cut off.
+3. For continuous sound, choose **Controls → Levels and transitions**. Set **Dry** to 0%, **Wet** to 100% and slowly raise **Noise exciter** from its minimum to −36 dB. Turn noise back down to its minimum when you switch to an external instrument.
+
+Click the red **MUTE ALL** button at the top left, or select **Action → MUTE ALL**. This silences both outputs, including dry audio, clears ringing and held MIDI state, and stops the internal sources. Click **RESUME** to fade back in over 10 ms. Continuous sources can sound again immediately on resume. This is a temporary local mute. Other tracks, MIDI thru and downstream effects continue.
+
+## Hear both banks
+
+Keep the noise running from the previous step. On a fresh instance, choose **Action → Load B chimes**. This replaces B, so save any existing B map first.
+
+1. Close the **Audition** grid. You should see **Edit A** and **Edit B**. These select what you change. Either selection lets you hear the mix.
+2. Choose **Controls → Crossfade** and set **Crossfade motion** to **Off**.
+3. Sweep **Crossfade A to B** from 0% (A demo) to 100% (B chimes). Return to **50%** to hear both at about −3 dB each. Both banks continue ringing even at the silent end of the fade.
+
+| Control | What you hear |
+| --- | --- |
+| **Edit A / Edit B** | The normal mix. Switching editors also clears a slot solo. |
+| **Audition** button → **Hear A / Hear B** | One bank at full wet. Choose **Wet** for the actual resonators or **Sine** for reference tones. Click **Audition** again to leave. |
+| **Play and import → Audition** dropdown | Outside the grid, **Live resonators** uses the exciter, **Listen to map** generates tones, and **Live plus map** combines them. |
+| **Levels and transitions → Large jumps → Crossfade** | Smooths sudden pitch changes within a slot. The A/B mix has its own control. |
+
+On an existing patch, check **Follow** for pinned pairs, MIDI, input response and track envelopes if the slider does not give the expected mix. Correlated banks can add about 3 dB at the midpoint. Leave headroom. Processing two full banks can roughly double resonator CPU use.
+
+## Import a WAV
+
+**A map supplies changing frequencies and strengths. An exciter supplies the audio.** To hear the original recording through the bank, play it on the track or use **Excitation → Loop WAV**.
+
+1. Save the current patch. Close the Audition grid and select **Map** in the editor.
+2. In **Controls → Play and import**, choose **Analysis for next import** and **Drop destination and link**. Choose **A** or **B** for an unlinked bank. If linked, keep the same link number when switching sides.
+3. Drag one WAV from your file manager onto the graphical editor below the sliders. Dropping on the **Excitation** panel instead loads an audio loop.
+4. Leave audio processing active while analysis finishes. **Action** returns to Idle before analysis is necessarily complete. Set **Crossfade A to B** to the bank you loaded and play an input or click **Body → Pluck**.
+
+**Menu alternative.** Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the instance if the file list needs refreshing. Select **Source WAV**, then **Action → Analyze A** or **Analyze B**. Let REAPER process audio until analysis finishes. The action returns to Idle automatically. File reading is synchronous, so import between takes. Analysis advances one frame per audio block.
+
+Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map.
+
+### Analysis settings
+
+BOAR analyzes the first 20.48 seconds, capped at 3,801,088 interleaved samples (2,812,480 while an excitation WAV is loaded). It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. In Standard mode, a 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+
+**Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
 
 ## Mix and sample dynamics
 
 Under **Levels and transitions**, set **Dry** and **Wet** independently from 0 to 100%. Negative Dry (default −1) follows 100% minus Wet for the original crossfade. Check Dry when reopening older projects because some may recall reserved parameter 63 as zero. Audition bypasses both levels for full wet monitoring.
 
-BOAR itself accepts global automation and has hidden shared Pitch, Strength and Q parameters per pair. The companion controls A and B independently before crossfading.
-
 Analysis already measures each peak over time. Choose **Resonators → Balance → Absolute** and **Strength contrast 1** to follow those amplitudes relative to the strongest peak in each map. This measures spectral level, including the original excitation. It cannot isolate the physical gain of a resonator from a single recording.
 
-## Add waves to an existing envelope
+## Troubleshooting
 
-Load **BOAR Wave Menu.lua** in **Actions → Show action list → New action → Load ReaScript**. Assign one keyboard shortcut or toolbar button. This standalone file replaces the three Add scripts and their Lua helper. Existing JSFX installations work unchanged.
-
-1. Select two or more points on one BOAR Automation pitch or strength envelope. The first and last selected points define the duration. The project time selection is ignored. Trim/Read is fine. With SWS installed, hovering an envelope in the arrange view also targets it.
-2. Run **BOAR Wave Menu**. Check the slot in the menu header and choose **Sine**, **Square** or **Triangle**. Escape cancels. Match the unit to the slot's bottom Tuning row. Use **st** for Offset, **Hz** for Hz, **MIDI** for MIDI note numbers, or **dB** for Strength. The script cannot read the slot's mode.
-3. Set depth, cycles across the selection, starting phase in degrees, fade at each end as a percentage of the selection, and points per cycle. Negative depth inverts the shape. A fade of 10 eases in over the first 10% and out over the last 10%.
-4. Run another shape to layer it onto the result. Each pass is one undo step. For example, on a two-second MIDI pitch glide try **Sine** with `MIDI,0.25,10,0,10,128` for 5 Hz vibrato reaching ±25 cents. Layer **Triangle** with `MIDI,1,1,0,0,128` for a slower pitch movement underneath.
-
-These actions sample the existing curve and write the sum as linear points. They keep original point times within the selection, approximate curved segments, and preserve both endpoint values with transitions just inside the span. Save a copy for exact recovery of custom curves. The tools refuse out-of-range sums. They work on plain lanes or within one unpooled, unlooped item at default amplitude, baseline, rate and offset. Avoid selections across item edges.
-
-## Play without a recording
-
-1. Send an exciter synth into **BOAR Automation → BOAR**. Update both effects to 2.7 together. For fixed tuning alone you can omit Automation.
-2. Close Audition and open **Tuning**. Click **New manual A** twice within four seconds. This replaces A's map, tuning, automation modes and selection flags. **New manual B** does the same for B. Save a copy first if you need the previous map. Existing REAPER items and shared pair settings stay in place.
-3. Each fresh bank has 64 sustained modes at 110, 220, 330 Hz and successive harmonics, with progressively softer levels. Each is independently tunable. Start with **Modes** at 1 to hear the first by itself. Set Crossfade to 0% for A or 100% for B. Select **Edit A** or **Edit B**, choose the slot and adjust its Absolute target. Feed in audio to make it ring.
-
-## Draw an absolute pitch sweep
-
-On **Tuning**, the bottom row sets how the selected native slot reads its pitch envelope. The top row sets its base tuning. Use the same units in the wave menu and BOAR. The script writes a normalized envelope and cannot switch the slot's mode. Changing units reinterprets every existing item on that slot's pitch lane.
-
-| Automation mode | Wave menu unit | Range | Midpoint |
-|---|---|---|---|
-| Offset st | st | ±24 semitones | No shift |
-| Hz | Hz | 12–20,000 Hz | 440 Hz |
-| MIDI | MIDI | 7–127, fractional notes allowed | 69 (440 Hz) |
-
-For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Show **BOAR A 01 Pitch** via the track’s Trim button. Start with a flat envelope at 0.5, click the lane and select two envelope points four seconds apart. Run **BOAR Wave Menu → Sine** with `Hz,100,2,0,0,128` for two cycles from 340 to 540 Hz.
-
-Absolute automation replaces base pitch while the companion is active, including between items. The default baseline is 440 Hz. Bypass the companion to restore base tuning. Map activity, pruning, crossfade, shared legacy envelopes and sample-rate limits still apply. Hz uses a linear scale on each side of 440. MIDI uses normalized value × 138, with the generator limited to notes 7–127.
-
-## Automation setup
-
-Use a REAPER build supporting 256 JSFX parameters. Put BOAR Automation directly above BOAR in the same track's serial FX chain, after any excitation extractor. Each source has 64 slots with independent Pitch and Strength controls.
-
-In Offset st mode, Pitch spans ±24 semitones and Strength spans ±24 dB. For offsets the midpoint (0.5) means no change. Pitch offsets apply after source tuning, including Absolute, before crossfade and glide. Strength adjusts gain. B lanes follow the original B slot through pairing. A +12 semitone A offset stays at +12 throughout the fade and leaves B unchanged. Use Hear A or Hear B to isolate one side. Existing 2.5 output envelopes including Q apply to both banks.
-
-The companion sends private MIDI SysEx to BOAR. Keep MIDI routing enabled between them. Bypass both together if routing MIDI to external gear, since a bypassed bank cannot consume the messages. Bypassing just Automation restores the base tuning and gain. Each audio block carries a linear ramp from the first to the last value per active lane, sampled at most 32 samples apart. Use smaller audio blocks for fast shapes or sharp steps. The local test host covers the first 16 slots and the generator tests mock the arrange API. Verify all 64 slots in REAPER.
-
-## Emergency mute and body tuning
-
-Click the red **MUTE ALL** button at the top left, or select **Action → MUTE ALL**. This silences both outputs, including dry audio, clears ringing and held MIDI state, and stops the internal sources. Click **RESUME** to fade back in over 10 ms. Continuous sources can sound again immediately on resume. This is a temporary local mute. Other tracks, MIDI thru and downstream effects continue.
-
-### Tune the whole bank
-
-Open **Tuning**, select a reference slot and set its mode and value. Select **Edit A** or **Edit B**. Under **Apply to A** or **Apply to B**, choose one operation.
-
-- **Mode only** changes the mode across the bank while retaining each slot’s target and offset. Unset targets start at the selected map’s own slot centers, or 440 Hz for empty tracks.
-- **Keep ratios** applies Absolute or Anchored and scales source centers around the selected target. Edit A uses A centers and Edit B uses paired B centers. For example, moving a 100 Hz center to 150 Hz moves a 300 Hz center to 450 Hz. Empty tracks are skipped and limits are reported.
-- **Same Hz** copies the mode and target to every slot. In Relative mode **Same offset** copies the semitone offset instead.
-- **Undo apply** restores the tuning from immediately before the last operation. It is a temporary snapshot. These edits do not link the slots permanently or unmute removed tracks.
-
-### Tune individual resonators
-
-Exit Audition, select a numbered slot, and open **Tuning** between Q and Map. Choose Edit A or Edit B. The selected source owns its tuning mode, target, semitone offset, mute and pruning. B tuning follows its native track when pairings change. Each source has a separate Undo apply. BOAR tunes the two sources before crossfading between them. Edit selects the controls, so set Crossfade to 0% or 100% to hear the endpoint, or use Hear A/B in Audition.
-
-- **Relative** keeps the existing behavior. Pitch st offsets the source in semitones. +12 doubles the frequency.
-- **Absolute** locks the slot to the target Hz, ignoring pitch edits, transpose, MIDI pitch, drift, spread and glide. The map still determines activity, strength and Q. Silence in the track remains silent.
-- **Anchored** places each source's geometric mean frequency at the target. Only active frames count. A and B are centered separately before crossfading, preserving each one's pitch intervals. Global transpose, pitch modulation, drawn pitch edits and glide still apply. Spread and the slot semitone offset are bypassed.
-
-Drag the logarithmic target bar or use the increment buttons for 0.1 Hz precision. **Use center** copies the original center from the selected A/B track. **Use live** captures the current slot frequency. The display shows the requested target, source center and current tuned frequency. Normal sample-rate limits and delay-length limits still apply. This tunes the resonance, not the note sent to the exciter.
-
-Older shared tuning settings are copied to both sources on load. Replacing a map clears only its own tuning. Slot Reset clears tuning for the edited side and resets shared pair controls. Save a copy before upgrading.
-
-## Install or upgrade
-
-Download the repository ZIP. In REAPER open **Options → Show REAPER resource path in explorer/finder**. Copy the following into the same directory under **Effects**, keeping the shared subdirectory intact. When upgrading, use the existing BOAR directory so old projects still find it.
-
-- BOAR.jsfx
-- BOAR Automation.jsfx
-- BOAR Excitation Extractor.jsfx
-- shared/excitation.jsfx-inc
-
-The bank and extractor require the shared file. Create **Data/BOAR** under the resource root for the optional WAV menu. Refresh the FX browser. For automatic pairing, copy **BOAR Link.lua** to Scripts and load it in the Actions list using New action → Load ReaScript. No Python is required.
-
-## Render one excitation and play it through a sampler
-
-1. Put **BOAR Excitation Extractor** alone on the recording track. Leave Link at 0. Start with Adaptive LPC, Monitor set to Excitation and conservative output gain. Compare Original and Removed. This is an estimated residual and can retain some pitch.
-2. Render the processed item or stem as WAV. Inspect the level before normalizing. Avoid rendering the downstream resonators into this sample.
-3. Load the WAV into a pitch-bending sampler on an instrument track. Set its root note, loop and wheel range there. Insert BOAR after the sampler, choose **Excitation → External** and **Audition → Live resonators**. Keep MIDI control off on BOAR for a stationary body. If you want body tracking too, route MIDI to both and choose a separate wheel range in BOAR.
-
-## Live pairing
-
-Select the audio track and run **BOAR Link**. It inserts the extractor before the first top-level BOAR and its adjacent automation companion, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Drop destination and link** on BOAR. Choose A or B with the same number to change the map destination. No link is needed for the render workflow.
-
-Audio travels through the normal FX chain. A link number carries settings, a heartbeat and the first eight slot frequencies. Each active pair needs its own number (1–16). The script checks top-level track and master FX across open projects. For containers, take FX or duplicated tracks, verify numbers manually. Linked status confirms activity, not the audio route. A bypassed or sleeping instance may disappear after a quarter second of processing.
-
-Open **Excitation** beside Body with the audition grid closed. Allow about 820 × 360 pixels for the editor. When the companion connects, its settings populate the panel. **Pull** refreshes the panel from the companion. **Apply** sends the panel settings upstream. Use the companion's sliders for automation. Shared controls can take one block to propagate. A linked extractor processes the audio before External or Extract, so leave the bank on External to avoid a second pass if the link drops.
-
-| Source | Use |
+| Symptom | What to check |
 | --- | --- |
-| External | Pass track input to the bank, including an upstream extractor or sampler. |
-| Extract | With no companion, process track input internally. With an active link, accept upstream audio. |
-| String | Silence track input and trigger the Body string. |
-| Loop WAV | Drop a mono/stereo WAV onto the Excitation panel or choose Action → Load excitation WAV. |
+| BOAR is missing from Add FX | Check the active resource path, extract the ZIP, verify the required paths above and restart REAPER. Clear FX browser filters and search all JS effects. |
+| Error opening the shared import | The `shared` folder must sit beside `BOAR.jsfx` and contain `excitation.jsfx-inc`. Check for a hidden extra `.txt` extension. |
+| The FX window has no bank editor | Select the main bank in the FX chain. Automation exposes envelope parameters. The extractor has its own sliders. |
+| Source WAV is empty | Put WAVs in the resource folder’s `Data/BOAR`, separate from `Effects/BOAR`. Try a fresh instance or drop a WAV on Map. |
+| Sine works but Wet is silent | Start playback and try Pluck or Noise exciter. Check Wet, the selected bank, slot mutes, solo and the red RESUME button. A narrow input can miss the resonances. |
+| Only one bank is audible | Load B, exit the Audition grid and try the [two-bank check](#hear-both-banks). **Mute bank** persists after the grid closes. Use **Unmute** on the affected side. |
+| Automation has no effect | Check FX order and MIDI routing. Choose a lane under BOAR Automation for the audible bank and match its units to the bottom Tuning row. |
+| The wave action cannot find a target | Select one BOAR Automation pitch or strength envelope and at least two points on it. A project time selection alone is insufficient. |
 
-The preview shows a rolling peak envelope. Dry 100% and Wet 0% monitor the source, including a triggered string. Turn off Noise exciter and MIDI string when isolating a source. Loop WAV is a fixed-speed, mono audition loop, downmixed from up to 980,000 source frames and saved with the project. It restarts with transport playback. Use an external sampler for MIDI pitching and polyphony. Clear WAV removes only this loop.
+## Reference
 
-### Extraction methods
+[Audition](#audition-and-narrow-down-64-resonators) · [Tuning](#tune-individual-resonators) · [Wave Menu](#add-waves-to-an-existing-envelope) · [Live pairing](#live-pairing) · [MIDI](#perform-with-midi) · [Verification](#verification)
 
-- **Adaptive LPC** subtracts a 20-tap linear prediction. Detail sets adaptation speed. Try this first on singing or sustained pitched material.
-- **Band whitening** balances nine broad frequency bands with bounded gain. Detail sets the amount of equalization.
-- **Modal subtraction** rejects eight narrow bands. Standalone it uses harmonics of the root slider. Internal or linked it uses current frequencies in slots 1–8, with a block of control latency. It does not fit or invert the entire bank. Higher Detail makes narrower cuts.
+## Audition and narrow down 64 resonators
 
-Strength blends the residual with the input. Preserve attacks backs off processing on sharp onsets. Texture mixes original material back in. Match compensates excitation level by up to 4×. For a subtraction check disable Match and set trim to 0 dB. Excitation plus Removed then sums to Original.
+Select **Action → Super setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
+
+Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding crossfade automation and pinned blends. **Wet** starts automatically and plays the actual resonators. Supply track audio, a loop, a pluck or noise. **Sine** plays reference tones even without input. **Mute bank** silences all slots in the selected bank and ends solo. Right-click tiles to enable any combination or press **Unmute**. These mutes persist after leaving Audition and do not remove tracks or clear marks.
+
+- Click one tile and press **Keep solo** to retain only that slot. For several, Shift-click tiles to mark them green and press **Keep marked**. Marks take precedence over solo.
+- The grid closes gaps and keeps the original numbers. The count shows how many slots remain. Removed tracks disappear from Map and no longer contribute to that source during crossfading. Keep leaves the global Modes setting unchanged. Set it to 64 to hear high-numbered slots outside Audition.
+- **Restore all** brings back the original tracks on that side. Right-click mute and Unmute affect only retained tracks. **Clear marks** cancels a pending selection.
+- Click **Audition** again before closing the FX window to resume the normal mix. Set Crossfade to 100% if you want B alone in normal playback, with modulation and pair overrides off.
+
+A and B save separate selections, marks and mutes. They share a crossfade engine and paired slot controls. Loading a replacement map resets that side's selection. Old pair mutes are copied to both sides on upgrade. Unmute each side as needed. Global controls and the Body model remain shared.
+
+## Check what the analyzer heard
+
+
+Set Wet to 100% under Levels and transitions. On **Play and import**, choose **Audition → Listen to map**. This generates centered sine tones from the current mode frequencies and strengths. It works with silent input while the host processes audio. Turn monitoring down first. This diagnostic plays continuously even when the cursor is frozen. Set Crossfade to 0% and disable modulation to inspect A alone.
+
+Return to **Live resonators** for synth-only excitation. If the low drone disappears, add a little noise or choose **Live plus map** to blend in the pitched tones. **Map tone level** sets their level before bank gain. **Low modes below 300 Hz** adjusts both paths and tapers to zero at 600 Hz. Try +6 dB. It cannot generate missing input frequencies in Live resonators.
+
+## Drop a vocal and follow vibrato
+
+On a fresh instance select **Action → Super setup A** before importing. It selects Super resolution, A, full forward looping at 1×, 3 ms glide and zero dispersion, drift and automatic crossfading. It disables the position sequence and sets global crossfade to A. It does not turn on noise or change existing MIDI and follower settings.
+
+Close the Excitation tab and drag one WAV from the file manager onto the graphical editor below the sliders. **Drop destination and link** selects A or B. Only the first file is used. Dropping replaces that map after successful analysis, just like Analyze A/B. If the host does not accept drops, use the [Source WAV method](#import-a-wav). Import between takes. Reimport existing maps to change analysis resolution.
+
+Start playback. For a diagnostic use Wet 100%, Noise exciter −36 dB and Q around 100. Bring the noise up slowly. A broadband exciter can reveal moving peaks that a steady synth harmonic misses. The vocal itself never plays. Use Map to inspect the source and Solo to audition one mode.
+
+## Edit the sound
+
+- **Map** shows original frequency tracks on a log scale. Click a line or one of the 64 numbered slots across four pages. The orange line follows the selected slot on the displayed source.
+- Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
+- **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. In Offset st mode, Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
+- **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
+- **Crossfade** under Large jumps feeds the outgoing and incoming filters from the live exciter and fades between them over 5–3000 ms. Further jumps during the fade retarget the incoming filter. One extra voice per mode bounds CPU use. Try 250 ms for abrupt map changes.
+- **Leave ringing tails** lets the previous filter decay on frequency jumps above roughly 1.7 semitones. Each slot keeps one outgoing voice. A later jump can replace it. Glide smooths the active frequency and Q.
+
+## Arrange movement
+
+Position is relative to the loop region. Keep Loop end above Loop start. Manual position reads the slider directly plus mode offsets. Free modes restart with playback. Project loop derives phase from project seconds, anchor and current rate. Changing rate in this mode can jump position. Use free modes for continuous rate changes.
+
+For repeatable movements, click **Sequence**, draw a position curve and enable **Project sequence**. The bottom is loop start and the top wraps to loop start. The 257-point curve repeats every Sequence length seconds relative to Project anchor, including before the anchor. It overrides transport and global rate. Set Position to zero for direct mapping. Right-click to restore a ramp. Per-mode rate scales this phase. Use REAPER envelopes for global controls. Seeking restores project phase, while filter history and drift depend on previous audio processing.
+
+## Crossfade between two sounds
+
+Try a sustained chord through a bell and a bowed string. Set **Action → Analyze A** on the bell. After it finishes, select the string WAV and choose **Analyze B**. You can also leave the built-in demo on A and load only B.
+
+1. Automate **Crossfade A to B** from 0% to 100% for an equal-power fade. Open **Fade** in the graphical editor for pairing and overrides.
+2. **Follow A** samples both maps at the same percentage, even with different durations. A sets the traversal time. Try **Independent** and set B to a fixed position while A moves, or automate B position separately.
+3. The top row selects an A slot. The bottom B row shows its partner. Click a different B number to swap the two assignments. Solo the A slot while choosing a partner by ear. **Reset pairing** restores numerical order.
+4. Drag the percentage bar beside **Follow** to pin the selected pair to a specific crossfade amount. Click **Follow** to return that pair to global automation. Try keeping the bass on A while the upper modes move toward B.
+5. **Edit A** and **Edit B** select the source for Map, Pitch, Gain and Q. Each map keeps its own curves. The five controls above the graph affect the pair together. Reset clears those controls, the local crossfade override and the selected side's curves. **Remove B** returns to A alone.
+
+## Animate the crossfade
+
+Both maps must be loaded. Under **Controls → Crossfade**, choose a motion source.
+
+| Motion | Behavior |
+| --- | --- |
+| Off | Use the Crossfade A to B slider directly. |
+| Sine | Move from A to B and back once per period. |
+| Wander | Move smoothly between deterministic random targets. The period sets the time between targets. |
+| Drawn | Click the Fade tab and draw one cycle. Bottom is A and top is B. Right-click restores a triangle. Match the ends for a smooth loop. |
+
+**Motion depth** blends from the manual slider value at 0% to the full motion at 100%. A pinned pair ignores motion until you click Follow. **Mode phase spread** offsets each pair's clock. This is independent of Time dispersion, which changes where each pair reads its sample.
 
 ## Try a plucked instrument
 
@@ -136,60 +214,96 @@ Delay feedback controls Comb and Delay. Slot feedback offset adds to their feedb
 
 The string uses an integer delay and a damping filter, so tuning is approximate. This is an experimental body and exciter model. Start with low monitoring levels and leave Wet soft clip enabled while exploring high feedback.
 
-## Audition and narrow down 64 resonators
+## Play without a recording
 
-Select **Action → Super setup A** first if desired, then choose **Super resolution** under Play and import before dropping the recording. Reanalyze older samples to populate additional tracks. Set Modes to 64 if upgrading.
+1. Send an exciter synth into **BOAR Automation → BOAR**. For fixed tuning alone you can omit Automation.
+2. Close Audition and open **Tuning**. Click **New manual A** twice within four seconds. This replaces A's map, tuning, automation modes and selection flags. **New manual B** does the same for B. Save a copy first if you need the previous map. Existing REAPER items and shared pair settings stay in place.
+3. Each fresh bank has 64 sustained modes at 110, 220, 330 Hz and successive harmonics, with progressively softer levels. Each is independently tunable. Start with **Modes** at 1 to hear the first by itself. Set Crossfade to 0% for A or 100% for B. Select **Edit A** or **Edit B**, choose the slot and adjust its Absolute target. Feed in audio to make it ring.
 
-Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding crossfade automation and pinned blends. **Wet** starts automatically and plays the actual resonators. Supply track audio, a loop, a pluck or noise. **Sine** plays reference tones even without input. **Mute bank** silences all slots in the selected bank and ends solo. Right-click tiles to enable any combination or press **Unmute**. These mutes persist after leaving Audition and do not remove tracks or clear marks.
+## Tune individual resonators
 
-- Click one tile and press **Keep solo** to retain only that slot. For several, Shift-click tiles to mark them green and press **Keep marked**. Marks take precedence over solo.
-- The grid closes gaps and keeps the original numbers. The count shows how many slots remain. Removed tracks disappear from Map and no longer contribute to that source during crossfading. Keep leaves the global Modes setting unchanged. Set it to 64 to hear high-numbered slots outside Audition.
-- **Restore all** brings back the original tracks on that side. Right-click mute and Unmute affect only retained tracks. **Clear marks** cancels a pending selection.
-- Click **Audition** again before closing the FX window to resume the normal mix. Set Crossfade to 100% if you want B alone in normal playback, with modulation and pair overrides off.
+Exit Audition, select a numbered slot, and open **Tuning** between Q and Map. Choose Edit A or Edit B. The selected source owns its tuning mode, target, semitone offset, mute and pruning. B tuning follows its native track when pairings change. Each source has a separate Undo apply. BOAR tunes the two sources before crossfading between them. Edit selects the controls, so set Crossfade to 0% or 100% to hear the endpoint, or use Hear A/B in Audition.
 
-A and B save separate selections, marks and mutes. They share a crossfade engine and paired slot controls. Loading a replacement map resets that side's selection. Old pair mutes are copied to both sides on upgrade. Unmute each side as needed. Global controls and the Body model remain shared.
+- **Relative** keeps the existing behavior. Pitch st offsets the source in semitones. +12 doubles the frequency.
+- **Absolute** locks the slot to the target Hz, ignoring pitch edits, transpose, MIDI pitch, drift, spread and glide. The map still determines activity, strength and Q. Silence in the track remains silent.
+- **Anchored** places each source's geometric mean frequency at the target. Only active frames count. A and B are centered separately before crossfading, preserving each one's pitch intervals. Global transpose, pitch modulation, drawn pitch edits and glide still apply. Spread and the slot semitone offset are bypassed.
 
-**Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
+Drag the logarithmic target bar or use the increment buttons for 0.1 Hz precision. **Use center** copies the original center from the selected A/B track. **Use live** captures the current slot frequency. The display shows the requested target, source center and current tuned frequency. Normal sample-rate limits and delay-length limits still apply. The exciter keeps its original note.
 
-Version 2 reads older 16-slot maps. Save a project copy before upgrading because older versions cannot read the expanded maps.
+Older shared tuning settings are copied to both sources on load. Replacing a map clears only its own tuning. Slot Reset clears tuning for the edited side and resets shared pair controls. Save a copy before upgrading.
 
-Upgrading? Back up your existing file and project, close REAPER, then replace the effect at its existing path. Existing slider numbers are retained. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
+### Tune the whole bank
 
-## Check what the analyzer heard
- 
+Open **Tuning**, select a reference slot and set its mode and value. Select **Edit A** or **Edit B**. Under **Apply to A** or **Apply to B**, choose one operation.
 
-Set Wet to 100% under Levels and transitions. On **Play and import**, choose **Audition → Listen to map**. This generates centered sine tones from the current mode frequencies and strengths. It works with silent input while the host processes audio. Turn monitoring down first. This diagnostic plays continuously even when the cursor is frozen. Set Crossfade to 0% and disable modulation to inspect A alone. Right after loading a vocal, try Super setup A and a fresh analysis.
+- **Mode only** changes the mode across the bank while retaining each slot’s target and offset. Unset targets start at the selected map’s own slot centers, or 440 Hz for empty tracks.
+- **Keep ratios** applies Absolute or Anchored and scales source centers around the selected target. Edit A uses A centers and Edit B uses paired B centers. For example, moving a 100 Hz center to 150 Hz moves a 300 Hz center to 450 Hz. Empty tracks are skipped and limits are reported.
+- **Same Hz** copies the mode and target to every slot. In Relative mode **Same offset** copies the semitone offset instead.
+- **Undo apply** restores the tuning from immediately before the last operation. It is a temporary snapshot. These edits do not link the slots permanently or unmute removed tracks.
 
-Return to **Live resonators** for synth-only excitation. If the low drone disappears, add a little noise or choose **Live plus map** to blend in the pitched tones. **Map tone level** sets their level before bank gain. **Low modes below 300 Hz** adjusts both paths and tapers to zero at 600 Hz. Try +6 dB. It cannot generate missing input frequencies in Live resonators.
+## Automation setup
 
-## Drop a vocal and follow vibrato
+BOAR itself accepts global automation and has hidden shared Pitch, Strength and Q parameters per pair. The companion controls A and B independently before crossfading.
 
-On a fresh instance select **Action → Super setup A** before importing. It selects Super resolution, A, full forward looping at 1×, 3 ms glide and zero dispersion, drift and automatic crossfading. It disables the position sequence and sets global crossfade to A. It does not turn on noise or change existing MIDI and follower settings.
+Use a REAPER build supporting 256 JSFX parameters. Put BOAR Automation directly above BOAR in the same track's serial FX chain, after any excitation extractor. Each source has 64 slots with independent Pitch and Strength controls.
 
-Close the Excitation tab and drag one WAV from the file manager onto the graphical editor below the sliders. **Drop destination** selects A or B. Only the first file is used. Dropping replaces that map after successful analysis, just like Analyze A/B. If the host does not accept drops, use the Data/BOAR method below. Import between takes. Reimport existing maps to change analysis resolution.
+In Offset st mode, Pitch spans ±24 semitones and Strength spans ±24 dB. For offsets the midpoint (0.5) means no change. Pitch offsets apply after source tuning, including Absolute, before crossfade and glide. Strength adjusts gain. B lanes follow the original B slot through pairing. A +12 semitone A offset stays at +12 throughout the fade and leaves B unchanged. Use Hear A or Hear B to isolate one side. Existing 2.5 output envelopes including Q apply to both banks.
 
-Start playback. For a diagnostic use Wet 100%, Noise exciter −36 dB and Q around 100. Bring the noise up slowly. A broadband exciter can reveal moving peaks that a steady synth harmonic misses. The vocal itself never plays. Use Map to inspect the source and Solo to audition one mode.
+The companion sends private MIDI SysEx to BOAR. Keep MIDI routing enabled between them. Bypass both together if routing MIDI to external gear, since a bypassed bank cannot consume the messages. Bypassing just Automation restores the base tuning and gain. Each audio block carries a linear ramp from the first to the last value per active lane, sampled at most 32 samples apart. Use smaller audio blocks for fast shapes or sharp steps. The local test host covers the first 16 slots and the generator tests mock the arrange API. Verify all 64 slots in REAPER.
 
+## Draw an absolute pitch sweep
 
-## Try a moving sound without WAVs
+On **Tuning**, the bottom row sets how the selected native slot reads its pitch envelope. The top row sets its base tuning. Use the same units in the wave menu and BOAR. The script writes a normalized envelope and cannot switch the slot's mode. Changing units reinterprets every existing item on that slot's pitch lane.
 
-After installation, leave the demo on A. Choose **Action → Load B chimes**. This replaces B with a synthetic six-second inharmonic map. Play a bright, sustained synth through BOAR, or raise Noise exciter to −36 dB under **Controls → Levels and transitions**.
+| Automation mode | Wave menu unit | Range | Midpoint |
+|---|---|---|---|
+| Offset st | st | ±24 semitones | No shift |
+| Hz | Hz | 12–20,000 Hz | 440 Hz |
+| MIDI | MIDI | 7–127, fractional notes allowed | 69 (440 Hz) |
 
-Choose **Controls → Crossfade**. Set Crossfade motion to **Sine**, period to **35 seconds**, depth to **100%** and Mode phase spread to **65%**. Each pair now moves between the two maps at a different point in the cycle. Try **Wander** for a less regular sound. The bright graph line under **Fade** is the editable Drawn path. The B percentage above the editor reports the selected pair's current blend.
+For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Show **BOAR A 01 Pitch** via the track’s Trim button. Start with a flat envelope at 0.5, click the lane and select two envelope points four seconds apart. Run **BOAR Wave Menu → Sine** with `Hz,100,2,0,0,128` for two cycles from 340 to 540 Hz.
 
-## First sound
+Absolute automation replaces base pitch while the companion is active, including between items. The default baseline is 440 Hz. Bypass the companion to restore base tuning. Map activity, pruning, crossfade, shared legacy envelopes and sample-rate limits still apply. Hz uses a linear scale on each side of 440. MIDI uses normalized value × 138, with the generator limited to notes 7–127.
 
-1. The **Controls** menu at the bottom of the sliders switches between Play and import, Resonators, Crossfade, Levels and transitions, Input response and MIDI performance. Source and Action stay visible. Switching pages leaves processing and automation active. Put BOAR **after** a stereo synth. Start with the synth level low and hold a bright saw chord. The included eight-second demo map moves at 0.08×. For a stand-alone check, start playback and raise Noise exciter from off to −36 dB.
-2. Try **Manual position** and sweep Position. Switch to **Free ping-pong**, Rate 0.04, Sharpness 140, Time dispersion 18%, Drift 6 cents. Try **Hold** while changing synth notes. Hold stops traversal while the filters continue receiving audio. Set Drift to zero for fixed frequencies.
-3. Keep Wet at 100% to hear the bank alone. A sine wave may miss most of the modes. Add a little noise or brighten the synth. Narrow resonances can get loud when a harmonic lines up. Wet soft clipping starts enabled and applies only to the wet signal.
+## Add waves to an existing envelope
 
-## Analyze a recording
+1. Select two or more points on one BOAR Automation pitch or strength envelope. The first and last selected points define the duration. The project time selection is ignored. Trim/Read is fine. With SWS installed, hovering an envelope in the arrange view also targets it.
+2. Run **BOAR Wave Menu**. Check the slot in the menu header and choose **Sine**, **Square** or **Triangle**. Escape cancels. Match the unit to the slot's bottom Tuning row. Use **st** for Offset, **Hz** for Hz, **MIDI** for MIDI note numbers, or **dB** for Strength. The script cannot read the slot's mode.
+3. Set depth, cycles across the selection, starting phase in degrees, fade at each end as a percentage of the selection, and points per cycle. Negative depth inverts the shape. A fade of 10 eases in over the first 10% and out over the last 10%.
+4. Run another shape to layer it onto the result. Each pass is one undo step. For example, on a two-second MIDI pitch glide try **Sine** with `MIDI,0.25,10,0,10,128` for 5 Hz vibrato reaching ±25 cents. Layer **Triangle** with `MIDI,1,1,0,0,128` for a slower pitch movement underneath.
 
-Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the instance if the file list needs refreshing. Select **Source WAV**, then **Action → Analyze A**. Let REAPER process audio until the display shows A. The action returns to Idle automatically. File reading is synchronous, so import between takes. Analysis advances one frame per audio block.
+These actions sample the existing curve and write the sum as linear points. They keep original point times within the selection, approximate curved segments, and preserve both endpoint values with transitions just inside the span. Save a copy for exact recovery of custom curves. The tools refuse out-of-range sums. They work on plain lanes or within one unpooled, unlooped item at default amplitude, baseline, rate and offset. Avoid selections across item edges.
 
-Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map.
+## Live pairing
 
-BOAR analyzes the first 20.48 seconds, capped at 3,801,088 interleaved samples (2,812,480 while an excitation WAV is loaded). It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+Select the audio track and run **BOAR Link**. It inserts the extractor before the first top-level BOAR and its adjacent automation companion, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Drop destination and link** on BOAR. Choose A or B with the same number to change the map destination. No link is needed for the render workflow.
+
+Audio travels through the normal FX chain. A link number carries settings, a heartbeat and the first eight slot frequencies. Each active pair needs its own number (1–16). The script checks top-level track and master FX across open projects. For containers, take FX or duplicated tracks, verify numbers manually. Linked status confirms activity. Check audio routing separately. A bypassed or sleeping instance may disappear after a quarter second of processing.
+
+Open **Excitation** beside Body with the audition grid closed. Allow about 820 × 360 pixels for the editor. When the companion connects, its settings populate the panel. **Pull** refreshes the panel from the companion. **Apply** sends the panel settings upstream. Use the companion's sliders for automation. Shared controls can take one block to propagate. A linked extractor processes the audio before External or Extract, so leave the bank on External to avoid a second pass if the link drops.
+
+| Source | Use |
+| --- | --- |
+| External | Pass track input to the bank, including an upstream extractor or sampler. |
+| Extract | With no companion, process track input internally. With an active link, accept upstream audio. |
+| String | Silence track input and trigger the Body string. |
+| Loop WAV | Drop a mono/stereo WAV onto the Excitation panel or choose Action → Load excitation WAV. |
+
+The preview shows a rolling peak envelope. Dry 100% and Wet 0% monitor the source, including a triggered string. Turn off Noise exciter and MIDI string when isolating a source. Loop WAV is a fixed-speed, mono audition loop, downmixed from up to 980,000 source frames and saved with the project. It restarts with transport playback. Use an external sampler for MIDI pitching and polyphony. Clear WAV removes only this loop.
+
+### Extraction methods
+
+- **Adaptive LPC** subtracts a 20-tap linear prediction. Detail sets adaptation speed. Try this first on singing or sustained pitched material.
+- **Band whitening** balances nine broad frequency bands with bounded gain. Detail sets the amount of equalization.
+- **Modal subtraction** rejects eight narrow bands. Standalone it uses harmonics of the root slider. Internal or linked it uses current frequencies in slots 1–8, with a block of control latency. Each slot follows A through the midpoint and B above 50%. It does not fit or invert the entire bank. Higher Detail makes narrower cuts.
+
+Strength blends the residual with the input. Preserve attacks backs off processing on sharp onsets. Texture mixes original material back in. Match compensates excitation level by up to 4×. For a subtraction check disable Match and set trim to 0 dB. Excitation plus Removed then sums to Original.
+
+## Render one excitation and play it through a sampler
+
+1. Put **BOAR Excitation Extractor** alone on the recording track. Leave Link at 0. Start with Adaptive LPC, Monitor set to Excitation and conservative output gain. Compare Original and Removed. This is an estimated residual and can retain some pitch.
+2. Render the processed item or stem as WAV. Inspect the level before normalizing. Avoid rendering the downstream resonators into this sample.
+3. Load the WAV into a pitch-bending sampler on an instrument track. Set its root note, loop and wheel range there. Insert BOAR after the sampler, choose **Excitation → External** and **Audition → Live resonators**. Keep MIDI control off on BOAR for a stationary body. If you want body tracking too, route MIDI to both and choose a separate wheel range in BOAR.
 
 ## Perform with MIDI
 
@@ -212,50 +326,6 @@ The detector takes the louder absolute sample across left and right before input
 - **Crossfade response** adds percentage points after automatic movement. Pinned pairs stay pinned. For reverse motion, start at 100% B and set −100% response.
 - **Pitch response** adds semitones. **Q response** scales sharpness by powers of two. Try +1 for twice the Q at full input.
 - **Hold** locks the response while the detector keeps tracking. Switching the follower off removes all four offsets. Saved presets retain settings and start tracking the current input on playback.
-
-## Crossfade between two sounds
-
-Try a sustained chord through a bell and a bowed string. Set **Action → Analyze A** on the bell. After it finishes, select the string WAV and choose **Analyze B**. You can also leave the built-in demo on A and load only B.
-
-1. Set **Crossfade A to B** to 0%, then slowly automate it to 100%. Each bank processes the same input independently, including when faded out. At 50%, 110 Hz and 440 Hz both sound at about −3 dB apiece. Each bank retains its tuning, normalization and tails. Identical signals can add up to +3 dB at the midpoint. Allow headroom. Running both banks can roughly double resonator CPU use.
-
-   Existing slider 28 automation now drives the equal-power audio crossfade. The Controls menu no longer has All. Recheck saved page selections and page automation because Input response and MIDI performance moved to 4 and 5. The eight extractor tuning slots follow the louder side of each pair, with A at the midpoint.
-2. **Follow A** samples both maps at the same percentage, even with different durations. A sets the traversal time. Try **Independent** and set B to a fixed position while A moves, or automate B position separately.
-3. The top row selects an A slot. The bottom B row shows its partner. Click a different B number to swap the two assignments. Solo the A slot while choosing a partner by ear. **Reset pairing** restores numerical order.
-4. Drag the percentage bar beside **Follow** to pin the selected pair to a specific crossfade amount. Click **Follow** to return that pair to global automation. Try keeping the bass on A while the upper modes move toward B.
-5. **Edit A** and **Edit B** select the source for Map, Pitch, Gain and Q. Each map keeps its own curves. The five controls above the graph affect the pair together. Reset clears those controls, the local crossfade override and the selected side's curves. **Remove B** returns to A alone.
-
-Both maps are saved in the project. Loading a 0.4 state starts with B empty. The new motion lane defaults to a triangle on older states. Save a separate copy before upgrading if you need to return to 0.4.
-
-## Animate the crossfade
-
-Both maps must be loaded. Under **Controls → Crossfade**, choose a motion source.
-
-| Motion | Behavior |
-| --- | --- |
-| Off | Use the Crossfade A to B slider directly. |
-| Sine | Move from A to B and back once per period. |
-| Wander | Move smoothly between deterministic random targets. The period sets the time between targets. |
-| Drawn | Click the Fade tab and draw one cycle. Bottom is A and top is B. Right-click restores a triangle. Match the ends for a smooth loop. |
-
-**Motion depth** blends from the manual slider value at 0% to the full motion at 100%. A pinned pair ignores motion until you click Follow. **Mode phase spread** offsets each pair's clock. This is independent of Time dispersion, which changes where each pair reads its sample.
-
-**Free** runs while BOAR processes audio. **Project** follows project seconds relative to Project anchor, including after seeking. Freeze holds automatic crossfade phase as well as map traversal. Releasing it in Project mode rejoins the current project time. The position Sequence and Crossfade curve have separate periods. Try 16 and 37 seconds for slowly changing combinations.
-
-## Edit the sound
-
-- **Map** shows original frequency tracks on a log scale. Click a line or one of the 64 numbered slots across four pages. The orange line follows the selected slot on the displayed source.
-- Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
-- **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. In Offset st mode, Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
-- **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
-- **Crossfade** under Large jumps feeds the outgoing and incoming filters from the live exciter and fades between them over 5–3000 ms. Further jumps during the fade retarget the incoming filter. One extra voice per mode bounds CPU use. Try 250 ms for abrupt map changes.
-- **Leave ringing tails** lets the previous filter decay on frequency jumps above roughly 1.7 semitones. Each slot keeps one outgoing voice. A later jump can replace it. Glide smooths the active frequency and Q.
-
-## Arrange movement
-
-Position is relative to the loop region. Keep Loop end above Loop start. Manual position reads the slider directly plus mode offsets. Free modes restart with playback. Project loop derives phase from project seconds, anchor and current rate. Changing rate in this mode can jump position. Use free modes for continuous rate changes.
-
-For repeatable movements, click **Sequence**, draw a position curve and enable **Project sequence**. The bottom is loop start and the top wraps to loop start. The 257-point curve repeats every Sequence length seconds relative to Project anchor, including before the anchor. It overrides transport and global rate. Set Position to zero for direct mapping. Right-click to restore a ramp. Per-mode rate scales this phase. Use REAPER envelopes for global controls. Seeking restores project phase, while filter history and drift depend on previous audio processing.
 
 ## Verification
 
