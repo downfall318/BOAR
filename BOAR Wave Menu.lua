@@ -1,5 +1,5 @@
 -- @description BOAR - Wave menu for pitch and strength envelopes
--- @version 1.0
+-- @version 1.1
 -- Capture the target before opening gfx, which can change mouse context.
 local r=reaper
 local x,y=r.GetMousePosition()
@@ -31,12 +31,21 @@ if not shape then return end
 local function apply()
   local title="BOAR | Add "..shape
   local function warn(s) r.ShowMessageBox(s,title,0) end
-  local a,b=r.GetSet_LoopTimeRange(false,false,0,0,false)
+  local a,b,item,first,last
+  for idx=-1,r.CountAutomationItems(env)-1 do
+    for i=0,r.CountEnvelopePointsEx(env,idx)-1 do
+      local valid,t,_,_,_,selected=r.GetEnvelopePointEx(env,idx,i)
+      if valid and selected then
+        if item and item~=idx then return warn("Select points in just one item or on the underlying lane.") end
+        item=idx
+        if not a or t<a then a,first=t,i end
+        if not b or t>b then b,last=t,i end
+      end
+    end
+  end
+  if not a or b-a<.001 then return warn("Select at least two envelope points at least 1 ms apart.") end
   local duration=b-a
-  if duration<.001 then return warn("Make a time selection at least 1 ms long.") end
   local function info(i,k) return r.GetSetAutomationItemInfo(env,i,"D_"..k,0,false) end
-  local item=-1
-  local left,right=-math.huge,math.huge
   local pools={}
   for i=0,r.CountAutomationItems(env)-1 do
     local pool=info(i,"POOL_ID")
@@ -44,11 +53,9 @@ local function apply()
     local start=info(i,"POSITION")
     local finish=start+info(i,"LENGTH")
     if start<b and finish>a then
-      if item>=0 or start>a or finish<b then
+      if item~=i or start>a or finish<b then
         return warn("Select a range inside just one item or entirely on the underlying envelope.")
       end
-      item=i
-      left,right=start,finish
     end
   end
   if item>=0 and (pools[info(item,"POOL_ID")]>1 or info(item,"LOOPSRC")~=0
@@ -99,23 +106,12 @@ local function apply()
     local valid,t,_,s=r.GetEnvelopePointEx(env,item,i)
     if valid then return t,s end
   end
-  local first=math.max(0,r.GetEnvelopePointByTimeEx(env,item,a)-1)
-  local before,after=left,right
-  local hasPoints=false
-  for i=first,r.CountEnvelopePointsEx(env,item)-1 do
+  for i=first,last-1 do
     local t,s=point(i)
-    if t then
-      if t<a then before=math.max(before,t)
-      elseif t>b then after=math.min(after,t);break
-      else hasPoints=true;add(t) end
-      if s==1 then
-        local nextT=point(i+1)
-        if nextT and nextT>a and nextT<=b then add(math.max(a,nextT-eps)) end
-      end
-    end
+    add(t)
+    if s==1 then add(math.max(t,point(i+1)-eps)) end
   end
   if #times>250000 then return warn("Shorten the selection or lower the density.") end
-  table.sort(times)
   local function read(t)
     local _,v=r.Envelope_Evaluate(env,t,48000,1)
     return v
@@ -129,13 +125,14 @@ local function apply()
   end
   local points={}
   local function push(t,v) points[#points+1]={t,v} end
-  -- Guard the boundaries. Do all evaluation before the first write.
-  local lo,hi=a,b
-  if a~=0 and a-before>eps*1.01 then lo=a-math.min(eps,(a-before)/2);push(lo,read(lo)) end
-  local last=-math.huge
+  -- Pin both original endpoints. All new points are strictly internal.
+  times[#times+1]=a+eps
+  times[#times+1]=b-eps
+  table.sort(times)
+  local previous=-math.huge
   for _,t in ipairs(times) do
     t=math.max(a,math.min(b,t))
-    if t-last>1e-10 then
+    if t>a+1e-10 and t<b-1e-10 and t-previous>1e-10 then
       local x=(t-a)/duration
       local p=(phase+x*cycles+(shape=="Square" and x==1 and -1e-12 or 1e-12))%1
       local w=shape=="Sine" and math.sin(2*math.pi*p)
@@ -147,15 +144,22 @@ local function apply()
         return warn("The result exceeds the lane range. Reduce depth or move the underlying curve. No changes made.")
       end
       push(t,math.min(1,math.max(0,v)))
-      last=t
+      previous=t
     end
   end
-  if after-b>eps*1.01 then hi=b+math.min(eps,(after-b)/2);push(hi,read(hi)) end
   local saved,chunk=r.GetEnvelopeStateChunk(env,"",false)
   if not saved then return warn("Could not back up this envelope.") end
   r.Undo_BeginBlock()
   local success,err=pcall(function()
-    if hasPoints then assert(r.DeleteEnvelopePointRangeEx(env,item,a-1e-11,b+1e-11),"Cannot edit envelope") end
+    -- Linearize only the outgoing edge of the first point. The last point
+    -- keeps its original outgoing shape, tension, value and selection.
+    assert(r.SetEnvelopePointEx(env,item,first,nil,nil,0,0,true,true),"Cannot set start shape")
+    if last>first+1 then
+      local lo=(a+point(first+1))/2
+      local hi=(b+point(last-1))/2
+      assert(lo>a and hi<b,"Coincident boundary points")
+      assert(r.DeleteEnvelopePointRangeEx(env,item,lo,hi),"Cannot edit envelope")
+    end
     for _,pt in ipairs(points) do
       assert(r.InsertEnvelopePointEx(env,item,pt[1],pt[2],0,0,false,true),"Cannot insert point")
     end
