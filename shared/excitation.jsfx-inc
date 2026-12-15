@@ -1,0 +1,83 @@
+// BOAR exciter DSP, MIT. Reserved local RAM 21000..24999.
+// Settings: method, amount, detail, attack protection, texture, output, trim, match.
+@init
+function ex_defaults(p)(
+  p[]=0;p[1]=1;p[2]=0.55;p[3]=0.65;p[4]=0.1;p[5]=p[6]=0;p[7]=1;
+);
+function ex_reset()(
+  memset(21000,0,1000);
+  exfast=exslow=exgainIn=exgainOut=0;exgain=1;
+);
+function ex_prepare(p) local(i,h)(
+  exrate!=srate || exmethod!=p[] ? ex_reset();
+  exmethod=p[];exrate=srate;
+  exa=1-exp(-1/(srate*0.001));exb=1-exp(-1/(srate*0.045));
+  extrim=exp(p[6]*0.11512925465);
+  i=0;loop(8,
+    h=min(0.42*srate,90*2^i);
+    21800[i]=1-exp(-2*$pi*h/srate);
+    i+=1;
+  );
+);
+// Normalized least-mean-square linear predictor, one history per channel.
+function ex_predict(p,x,detail) local(i,y,e,n,g)(
+  i=0;y=0;n=0.0001;
+  loop(20,y+=p[i]*p[20+i];n+=p[i]*p[i];i+=1;);
+  e=x-y;g=(0.015+detail*0.22)*e/n;
+  i=19;loop(20,
+    p[20+i]=0.99999*p[20+i]+g*p[i];
+    p[i]=i ? p[i-1] : x;i-=1;
+  );e;
+);
+// Nine complementary bands. Limit boosts so quiet gaps stay quiet.
+function ex_white(p,x,detail) local(i,lo,last,d,sum,y,r)(
+  i=0;last=0;sum=0;y=0;
+  loop(9,
+    lo=i==8 ? x : p[i]+21800[i]*(x-p[i]);
+    p[i]=lo;d=lo-last;last=lo;
+    p[16+i]+=exb*(abs(d)-p[16+i]);sum+=p[16+i];p[32+i]=d;i+=1;
+  );
+  r=sum/9;i=0;loop(9,
+    y+=p[32+i]*min(5,max(0.12,(r+0.00001)/(p[16+i]+0.00001)))^detail;
+    i+=1;
+  );y;
+);
+// Subtract a bank of narrow resonances from the signal, in series.
+function ex_notch(p,x) local(i,q,h,u,v)(
+  i=0;loop(8,
+    q=21900+4*i;
+    q[]>0 ? (
+      h=p[2*i];u=p[2*i+1];
+      v=(x-u-h*(q[]+q[1]))*q[2];
+      h+=q[]*v; p[2*i]=2*h-p[2*i];
+      u+=q[]*h;p[2*i+1]=2*u-p[2*i+1];
+      x-=q[1]*h;
+    );i+=1;
+  );x;
+);
+function ex_tune(i,hz,detail) local(q)(
+  q=21900+4*i;
+  hz>=30 && hz<0.46*srate ? (
+    q[]=tan($pi*hz/srate); q[1]=1/(4+detail*56);
+    q[2]=1/(1+q[]*(q[]+q[1]));
+  ) : q[]=0;
+);
+function ex_channel(p,x,detail)(
+  exmethod==0 ? ex_predict(p,x,detail) :
+  exmethod==1 ? ex_white(p,x,detail) : ex_notch(p,x);
+);
+function ex_process(p,l,r) local(a,b,t,amt,g)(
+  a=max(abs(l),abs(r));exfast+=exa*(a-exfast);exslow+=exb*(a-exslow);
+  t=min(1,max(0,exfast/(exslow+0.00001)-1.5));
+  amt=p[1]*(1-p[3]*t)*(1-p[4]);
+  exL=l+amt*(ex_channel(21000,l,p[2])-l);
+  exR=r+amt*(ex_channel(21100,r,p[2])-r);
+  b=max(abs(exL),abs(exR));
+  exgainIn+=exb*(a-exgainIn);exgainOut+=exb*(b-exgainOut);
+  g=p[7] ? min(4,max(0.25,exgainIn/(exgainOut+0.00001))) : 1;
+  exgain+=exb*(g-exgain);
+  p[5]==1 ? (exL=l;exR=r;) :
+  p[5]==2 ? (exL=l-exL;exR=r-exR;) :
+  (exL*=exgain;exR*=exgain;);
+  exL*=extrim;exR*=extrim;
+);
