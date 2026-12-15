@@ -1,6 +1,6 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.3.1 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.4.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
 
 ## Emergency mute and body tuning
 
@@ -8,7 +8,7 @@ Click the red **MUTE ALL** button at the top left, or select **Action → MUTE A
 
 ### Tune the whole bank
 
-Open **Tuning**, select a reference slot and set its mode and value. Under **Apply to all 64**, choose one operation.
+Open **Tuning**, select a reference slot and set its mode and value. Select **Edit A** or **Edit B**. Under **Apply to A** or **Apply to B**, choose one operation.
 
 - **Mode only** changes the mode across the bank while retaining each slot’s target and offset. Unset targets start at the selected map’s own slot centers, or 440 Hz for empty tracks.
 - **Keep ratios** applies Absolute or Anchored and scales source centers around the selected target. Edit A uses A centers and Edit B uses paired B centers. For example, moving a 100 Hz center to 150 Hz moves a 300 Hz center to 450 Hz. Empty tracks are skipped and limits are reported.
@@ -17,7 +17,7 @@ Open **Tuning**, select a reference slot and set its mode and value. Under **App
 
 ### Tune individual resonators
 
-Exit Audition, select a numbered slot, and open **Tuning** between Q and Map. The setting belongs to the output slot and applies to its paired A and B tracks.
+Exit Audition, select a numbered slot, and open **Tuning** between Q and Map. Choose Edit A or Edit B. The selected source owns its tuning mode, target, semitone offset, mute and pruning. B tuning follows its native track when pairings change. Each source has a separate Undo apply. BOAR tunes the two sources before morphing between them. Edit selects the controls, so set Morph to 0% or 100% to hear the endpoint, or use Hear A/B in Audition.
 
 - **Relative** keeps the existing behavior. Pitch st offsets the source in semitones. +12 doubles the frequency.
 - **Absolute** locks the slot to the target Hz, ignoring pitch edits, transpose, MIDI pitch, drift, spread and glide. The map still determines activity, strength and Q. Silence in the track remains silent.
@@ -25,7 +25,7 @@ Exit Audition, select a numbered slot, and open **Tuning** between Q and Map. Th
 
 Drag the logarithmic target bar or use the increment buttons for 0.1 Hz precision. **Use center** copies the original center from the selected A/B track. **Use live** captures the current slot frequency. The display shows the requested target, source center and current tuned frequency. Normal sample-rate limits and delay-length limits still apply. This tunes the resonance, not the note sent to the exciter.
 
-Existing projects default to Relative. Slot Reset or replacing A clears custom tuning. Save a copy before upgrading.
+Older shared tuning settings are copied to both sources on load. Replacing a map clears only its own tuning. Slot Reset clears tuning for the edited side and resets shared pair controls. Save a copy before upgrading.
 
 ## Install or upgrade
 
@@ -95,11 +95,11 @@ Select **Action → Vocal setup A** first if desired, then choose **Super resolu
 Turn monitoring down and open **Audition**. Choose **Hear A** or **Hear B** above the grid. B appears after loading a second map. This temporarily isolates the chosen source at full wet, overriding morph automation and pinned blends. Map tones start automatically. Toggle to Live input to hear the filters driven by your track.
 
 - Click one tile and press **Keep solo** to retain only that slot. For several, Shift-click tiles to mark them green and press **Keep marked**. Marks take precedence over solo.
-- The grid closes gaps and keeps the original numbers. The count shows how many slots remain. Removed tracks disappear from Map and no longer contribute to that source during morphing. Keep enables the full 64-slot range so high-numbered choices still play.
+- The grid closes gaps and keeps the original numbers. The count shows how many slots remain. Removed tracks disappear from Map and no longer contribute to that source during morphing. Keep leaves the global Modes setting unchanged. Set it to 64 to hear high-numbered slots outside Audition.
 - **Restore all** brings back the original tracks on that side. Right-click mute and Unmute affect only retained tracks. **Clear marks** cancels a pending selection.
 - Click **Audition** again before closing the FX window to resume the normal mix. Set Morph to 100% if you want B alone in normal playback, with modulation and pair overrides off.
 
-A and B save separate selections, marks and mutes. They share a morph engine and paired slot controls. Loading a replacement map resets that side's selection. Older projects retain their previous pair mutes outside Audition.
+A and B save separate selections, marks and mutes. They share a morph engine and paired slot controls. Loading a replacement map resets that side's selection. Old pair mutes are copied to both sides on upgrade. Unmute each side as needed. Global controls and the Body model remain shared.
 
 **Super resolution** uses an 8192-point FFT, a roughly 85 ms Hann window at 44.1/48 kHz, interpolated peaks and approximately 2 ms steps up to 4096 frames. Longer clips increase the step. The longer window helps separate close tones but can blur rapid movement. Use Vocal detail for fast vibrato. Analysis runs one frame per audio block, so expect a wait. Two full maps add about 10 MiB of raw saved data.
 
