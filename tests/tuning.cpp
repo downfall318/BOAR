@@ -25,5 +25,13 @@ int main(){
  assert(ysfx_load_state(f,state));assert(fabs(click()-moved)<.01);
  set(2,6);set(28,100);set(4,0);
  assert(fabs(click()-300*exp(.025))<.1);
+ click(570,12);click(155,145);click(280,290);assert(v("changed")==64);
+ click(220,44);assert(fabs(v("gcenter")-165*1.775)<1);
+ assert(fabs(v("bulkHz")-300)<.1);
+ click(435,290);assert(fabs(v("bulkHz")-300*1.775)<.2);
+ click(610,290);click(170,44);assert(fabs(click()-300)<.1);
+ click(440,290);click(795,44);click(440,290);
+ assert(fabs(v("bulkHz")-300)<.1);
+ click(50,145);click(150,290);assert(fabs(click()-165*exp(.025))<.1);
  ysfx_state_free(state);ysfx_free(f);ysfx_config_free(c);
 }
