@@ -1,6 +1,47 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.1.0 for REAPER** · One JSFX effect. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The recording supplies control data only.
+**2.2.0 for REAPER** · Two JSFX effects with a shared extraction engine. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+
+## Install or upgrade
+
+Download the repository ZIP. In REAPER open **Options → Show REAPER resource path in explorer/finder**. Copy the following into the same directory under **Effects**, keeping the shared subdirectory intact. When upgrading, use the existing BOAR directory so old projects still find it.
+
+- BOAR.jsfx
+- BOAR Excitation Extractor.jsfx
+- shared/excitation.jsfx-inc
+
+Both effects require the shared file. Create **Data/BOAR** under the resource root for the optional WAV menu. Refresh the FX browser. For automatic pairing, copy **BOAR Link.lua** to Scripts and load it in the Actions list using New action → Load ReaScript. No Python is required.
+
+## Render one excitation and play it through a sampler
+
+1. Put **BOAR Excitation Extractor** alone on the recording track. Leave Link at 0. Start with Adaptive LPC, Monitor set to Excitation and conservative output gain. Compare Original and Removed. This is an estimated residual and can retain some pitch.
+2. Render the processed item or stem as WAV. Inspect the level before normalizing. Avoid rendering the downstream resonators into this sample.
+3. Load the WAV into a pitch-bending sampler on an instrument track. Set its root note, loop and wheel range there. Insert BOAR after the sampler, choose **Excitation → External** and **Audition → Live resonators**. Keep MIDI control off on BOAR for a stationary body. If you want body tracking too, route MIDI to both and choose a separate wheel range in BOAR.
+
+## Live pairing
+
+Select the audio track and run **BOAR Link**. It inserts the extractor immediately before the first top-level BOAR, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Drop destination and link** on BOAR. Choose A or B with the same number to change the map destination. No link is needed for the render workflow.
+
+Audio travels through the normal FX chain. A link number carries settings, a heartbeat and the first eight slot frequencies. Each active pair needs its own number (1–16). The script checks top-level track and master FX across open projects. For containers, take FX or duplicated tracks, verify numbers manually. Linked status confirms activity, not the audio route. A bypassed or sleeping instance may disappear after a quarter second of processing.
+
+Open **Excitation** beside Body with the audition grid closed. Allow about 820 × 360 pixels for the editor. When the companion connects, its settings populate the panel. **Pull** refreshes the panel from the companion. **Apply** sends the panel settings upstream. Use the companion's sliders for automation. Shared controls can take one block to propagate. A linked extractor processes the audio before External or Extract, so leave the bank on External to avoid a second pass if the link drops.
+
+| Source | Use |
+| --- | --- |
+| External | Pass track input to the bank, including an upstream extractor or sampler. |
+| Extract | With no companion, process track input internally. With an active link, accept upstream audio. |
+| String | Silence track input and trigger the Body string. |
+| Loop WAV | Drop a mono/stereo WAV onto the Excitation panel or choose Action → Load excitation WAV. |
+
+The preview shows a rolling peak envelope. Wet 0% monitors the source, including a triggered string. Turn off Noise exciter and MIDI string when isolating a source. Loop WAV is a fixed-speed, mono audition loop, downmixed from up to 980,000 source frames and saved with the project. It restarts with transport playback. Use an external sampler for MIDI pitching and polyphony. Clear WAV removes only this loop.
+
+### Extraction methods
+
+- **Adaptive LPC** subtracts a 20-tap linear prediction. Detail sets adaptation speed. Try this first on singing or sustained pitched material.
+- **Band whitening** balances nine broad frequency bands with bounded gain. Detail sets the amount of equalization.
+- **Modal subtraction** rejects eight narrow bands. Standalone it uses harmonics of the root slider. Internal or linked it uses current frequencies in slots 1–8, with a block of control latency. It does not fit or invert the entire bank. Higher Detail makes narrower cuts.
+
+Strength blends the residual with the input. Preserve attacks backs off processing on sharp onsets. Texture mixes original material back in. Match compensates excitation level by up to 4×. For a subtraction check disable Match and set trim to 0 dB. Excitation plus Removed then sums to Original.
 
 ## Try a plucked instrument
 
@@ -39,11 +80,7 @@ Marks and mutes are stored in the project. Importing a new A resets the selectio
 
 Version 2 reads older 16-slot maps. Save a project copy before upgrading because older versions cannot read the expanded maps.
 
-## Install or upgrade
-
-Use [BOAR.jsfx](BOAR.jsfx) alone. Choose **Download raw file** on GitHub. In REAPER open **Options → Show REAPER resource path in explorer/finder** and put the file under **Effects**. For WAV import add **Data/BOAR** under the same resource root. Refresh the FX browser or restart REAPER. No Python installation is needed for playback or analysis.
-
-Upgrading from 0.8? Back up your existing file and project, close REAPER, then replace the effect at its existing path. Existing slider numbers are retained. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
+Upgrading? Back up your existing file and project, close REAPER, then replace the effect at its existing path. Existing slider numbers are retained. A preset recall now clears ringing voices, held MIDI controls and pending WAV analysis. **Action → Clear ringing and MIDI** resets filter memory and MIDI controls without removing maps. A long WAV now shows a warning when only the first segment was imported.
 
 ## Check what the analyzer heard
  
@@ -57,7 +94,7 @@ Return to **Live resonators** for synth-only excitation. If the low drone disapp
 
 On a fresh instance select **Action → Vocal setup A** before importing. It selects Vocal detail, A, full forward looping at 1×, 3 ms glide and zero dispersion, drift and automatic morphing. It disables the position sequence and sets global morph to A. It does not turn on noise or change existing MIDI and follower settings.
 
-Drag one WAV from the file manager onto the graphical editor below the sliders. **Drop destination** selects A or B. Only the first file is used. Dropping replaces that map after successful analysis, just like Analyze A/B. If the host does not accept drops, use the Data/BOAR method below. Import between takes. Reimport existing maps to change analysis resolution.
+Close the Excitation tab and drag one WAV from the file manager onto the graphical editor below the sliders. **Drop destination** selects A or B. Only the first file is used. Dropping replaces that map after successful analysis, just like Analyze A/B. If the host does not accept drops, use the Data/BOAR method below. Import between takes. Reimport existing maps to change analysis resolution.
 
 Start playback. For a diagnostic use Wet 100%, Noise exciter −36 dB and Q around 100. Bring the noise up slowly. A broadband exciter can reveal moving peaks that a steady synth harmonic misses. The vocal itself never plays. Use Map to inspect the source and Solo to audition one mode.
 
@@ -81,7 +118,7 @@ Copy a mono or stereo WAV into **Data/BOAR** before loading the FX. Reopen the i
 
 Analyzing A replaces A and resets shared mode controls, overrides and pairings. Analyzing B replaces only B and its drawn curves. Save a preset first to keep them. The project stores the analyzed map, mode controls, drawn curves and sequence. **Restore A demo** replaces the map.
 
-BOAR analyzes the first 20.48 seconds, capped at 3,801,088 interleaved samples. It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
+BOAR analyzes the first 20.48 seconds, capped at 3,801,088 interleaved samples (2,812,480 while an excitation WAV is loaded). It averages stereo channels, so out-of-phase material can cancel. Use 44.1 or 48 kHz for best bass resolution. A 4096-point Hann FFT every 20 ms finds up to 64 peaks and first predicts continuing frequency motion from the two previous frames, then checks nearby peaks and assigns remaining slots. Stronger peaks get first choice within each pass. Tracks can swap at crossings or be reused after a peak disappears. Q is a synthesis setting. The analyzer does not estimate physical damping.
 
 ## Perform with MIDI
 
@@ -149,13 +186,14 @@ For repeatable movements, click **Sequence**, draw a position curve and enable *
 
 ## Verification
 
-Tested in ysfx. The output test measures pitch, decay, channel separation and clearing at 44.1, 48 and 96 kHz. The full smoke suite runs at 48 kHz. Native REAPER window layout, mouse handling, preset recall and real-time performance still need in-host validation. The editor is designed for at least 740 pixels of width. Resize the FX window to expose the graph below the sliders.
+Tested in ysfx. The output test measures pitch, decay, channel separation and clearing at 44.1, 48 and 96 kHz. The full smoke suite runs at 48 kHz. Native REAPER window layout, mouse handling, preset recall and real-time performance still need in-host validation. The editor is designed for at least 820 pixels of width. Resize the FX window to expose the graph below the sliders.
 
 To run the smoke tests in a fresh checkout with a built ysfx static library, set YSFX to its source directory. Use a disposable working directory because the fixture generator writes Data/BOAR/test.wav.
 
 ```sh
 g++ -I"$YSFX/include" tests/smoke.cpp "$YSFX/build/libysfx.a" -lpthread -o smoke
 python3 tests/fixture.py && ./smoke
+g++ -I"$YSFX/include" tests/extraction.cpp "$YSFX/build/libysfx.a" -lpthread -o extraction && ./extraction
 python3 tests/fixture.py sweep && ./smoke sweep
 g++ -I"$YSFX/include" tests/vibrato.cpp "$YSFX/build/libysfx.a" -lpthread -o vibrato
 python3 tests/fixture.py vibrato && ./vibrato
