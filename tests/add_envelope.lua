@@ -7,7 +7,12 @@ local function value(t)
   error(t)
 end
 local old
+local choice,closed
+gfx={init=function()closed=false end,screentoclient=function()return 0,0 end,
+ showmenu=function(menu)assert(menu:find("Sine|Square|Triangle",1,true));return choice end,
+ quit=function() closed=true end}
 reaper={
+ GetMousePosition=function()return 120,310 end,
  GetSelectedEnvelope=function() return 1 end,
  GetEnvelopeName=function() return true,name end,
  GetSet_LoopTimeRange=function() return 1,3 end,
@@ -34,7 +39,9 @@ reaper={
 }
 local function run(s,params,err)
   input=params;msg=nil
-  dofile("BOAR Add "..s..".lua")
+  choice=({Sine=2,Square=3,Triangle=4})[s]
+  dofile("BOAR Wave Menu.lua")
+  assert(closed)
   assert((msg~=nil)==(err or false),msg)
 end
 name="BOAR A 01 Pitch / BOAR Automation"
@@ -70,4 +77,12 @@ assert(pts==unchanged)
 fail=true
 run("Triangle","dB,1,1,0,0,128",true)
 assert(restored and pts==unchanged)
-print("Additive envelope tests passed")
+choice=0;msg=nil
+dofile("BOAR Wave Menu.lua")
+assert(closed and not msg and pts==unchanged)
+reaper.BR_GetMouseCursorContext=function()return "arrange" end
+reaper.BR_GetMouseCursorContext_Envelope=function()return 2 end
+reaper.GetEnvelopeName=function(e)assert(e==2);return true,name end
+dofile("BOAR Wave Menu.lua")
+assert(closed and not msg)
+print("Wave menu and additive envelope tests passed")
