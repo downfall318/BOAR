@@ -1,0 +1,298 @@
+desc:BOAR Automation
+// v2.6.0 | MIT | downfall318/BOAR
+slider1:0.5<0,1,0.000001>-BOAR A 01 Pitch
+slider2:0.5<0,1,0.000001>-BOAR A 01 Strength
+slider3:0.5<0,1,0.000001>-BOAR B 01 Pitch
+slider4:0.5<0,1,0.000001>-BOAR B 01 Strength
+slider5:0.5<0,1,0.000001>-BOAR A 02 Pitch
+slider6:0.5<0,1,0.000001>-BOAR A 02 Strength
+slider7:0.5<0,1,0.000001>-BOAR B 02 Pitch
+slider8:0.5<0,1,0.000001>-BOAR B 02 Strength
+slider9:0.5<0,1,0.000001>-BOAR A 03 Pitch
+slider10:0.5<0,1,0.000001>-BOAR A 03 Strength
+slider11:0.5<0,1,0.000001>-BOAR B 03 Pitch
+slider12:0.5<0,1,0.000001>-BOAR B 03 Strength
+slider13:0.5<0,1,0.000001>-BOAR A 04 Pitch
+slider14:0.5<0,1,0.000001>-BOAR A 04 Strength
+slider15:0.5<0,1,0.000001>-BOAR B 04 Pitch
+slider16:0.5<0,1,0.000001>-BOAR B 04 Strength
+slider17:0.5<0,1,0.000001>-BOAR A 05 Pitch
+slider18:0.5<0,1,0.000001>-BOAR A 05 Strength
+slider19:0.5<0,1,0.000001>-BOAR B 05 Pitch
+slider20:0.5<0,1,0.000001>-BOAR B 05 Strength
+slider21:0.5<0,1,0.000001>-BOAR A 06 Pitch
+slider22:0.5<0,1,0.000001>-BOAR A 06 Strength
+slider23:0.5<0,1,0.000001>-BOAR B 06 Pitch
+slider24:0.5<0,1,0.000001>-BOAR B 06 Strength
+slider25:0.5<0,1,0.000001>-BOAR A 07 Pitch
+slider26:0.5<0,1,0.000001>-BOAR A 07 Strength
+slider27:0.5<0,1,0.000001>-BOAR B 07 Pitch
+slider28:0.5<0,1,0.000001>-BOAR B 07 Strength
+slider29:0.5<0,1,0.000001>-BOAR A 08 Pitch
+slider30:0.5<0,1,0.000001>-BOAR A 08 Strength
+slider31:0.5<0,1,0.000001>-BOAR B 08 Pitch
+slider32:0.5<0,1,0.000001>-BOAR B 08 Strength
+slider33:0.5<0,1,0.000001>-BOAR A 09 Pitch
+slider34:0.5<0,1,0.000001>-BOAR A 09 Strength
+slider35:0.5<0,1,0.000001>-BOAR B 09 Pitch
+slider36:0.5<0,1,0.000001>-BOAR B 09 Strength
+slider37:0.5<0,1,0.000001>-BOAR A 10 Pitch
+slider38:0.5<0,1,0.000001>-BOAR A 10 Strength
+slider39:0.5<0,1,0.000001>-BOAR B 10 Pitch
+slider40:0.5<0,1,0.000001>-BOAR B 10 Strength
+slider41:0.5<0,1,0.000001>-BOAR A 11 Pitch
+slider42:0.5<0,1,0.000001>-BOAR A 11 Strength
+slider43:0.5<0,1,0.000001>-BOAR B 11 Pitch
+slider44:0.5<0,1,0.000001>-BOAR B 11 Strength
+slider45:0.5<0,1,0.000001>-BOAR A 12 Pitch
+slider46:0.5<0,1,0.000001>-BOAR A 12 Strength
+slider47:0.5<0,1,0.000001>-BOAR B 12 Pitch
+slider48:0.5<0,1,0.000001>-BOAR B 12 Strength
+slider49:0.5<0,1,0.000001>-BOAR A 13 Pitch
+slider50:0.5<0,1,0.000001>-BOAR A 13 Strength
+slider51:0.5<0,1,0.000001>-BOAR B 13 Pitch
+slider52:0.5<0,1,0.000001>-BOAR B 13 Strength
+slider53:0.5<0,1,0.000001>-BOAR A 14 Pitch
+slider54:0.5<0,1,0.000001>-BOAR A 14 Strength
+slider55:0.5<0,1,0.000001>-BOAR B 14 Pitch
+slider56:0.5<0,1,0.000001>-BOAR B 14 Strength
+slider57:0.5<0,1,0.000001>-BOAR A 15 Pitch
+slider58:0.5<0,1,0.000001>-BOAR A 15 Strength
+slider59:0.5<0,1,0.000001>-BOAR B 15 Pitch
+slider60:0.5<0,1,0.000001>-BOAR B 15 Strength
+slider61:0.5<0,1,0.000001>-BOAR A 16 Pitch
+slider62:0.5<0,1,0.000001>-BOAR A 16 Strength
+slider63:0.5<0,1,0.000001>-BOAR B 16 Pitch
+slider64:0.5<0,1,0.000001>-BOAR B 16 Strength
+slider65:0.5<0,1,0.000001>-BOAR A 17 Pitch
+slider66:0.5<0,1,0.000001>-BOAR A 17 Strength
+slider67:0.5<0,1,0.000001>-BOAR B 17 Pitch
+slider68:0.5<0,1,0.000001>-BOAR B 17 Strength
+slider69:0.5<0,1,0.000001>-BOAR A 18 Pitch
+slider70:0.5<0,1,0.000001>-BOAR A 18 Strength
+slider71:0.5<0,1,0.000001>-BOAR B 18 Pitch
+slider72:0.5<0,1,0.000001>-BOAR B 18 Strength
+slider73:0.5<0,1,0.000001>-BOAR A 19 Pitch
+slider74:0.5<0,1,0.000001>-BOAR A 19 Strength
+slider75:0.5<0,1,0.000001>-BOAR B 19 Pitch
+slider76:0.5<0,1,0.000001>-BOAR B 19 Strength
+slider77:0.5<0,1,0.000001>-BOAR A 20 Pitch
+slider78:0.5<0,1,0.000001>-BOAR A 20 Strength
+slider79:0.5<0,1,0.000001>-BOAR B 20 Pitch
+slider80:0.5<0,1,0.000001>-BOAR B 20 Strength
+slider81:0.5<0,1,0.000001>-BOAR A 21 Pitch
+slider82:0.5<0,1,0.000001>-BOAR A 21 Strength
+slider83:0.5<0,1,0.000001>-BOAR B 21 Pitch
+slider84:0.5<0,1,0.000001>-BOAR B 21 Strength
+slider85:0.5<0,1,0.000001>-BOAR A 22 Pitch
+slider86:0.5<0,1,0.000001>-BOAR A 22 Strength
+slider87:0.5<0,1,0.000001>-BOAR B 22 Pitch
+slider88:0.5<0,1,0.000001>-BOAR B 22 Strength
+slider89:0.5<0,1,0.000001>-BOAR A 23 Pitch
+slider90:0.5<0,1,0.000001>-BOAR A 23 Strength
+slider91:0.5<0,1,0.000001>-BOAR B 23 Pitch
+slider92:0.5<0,1,0.000001>-BOAR B 23 Strength
+slider93:0.5<0,1,0.000001>-BOAR A 24 Pitch
+slider94:0.5<0,1,0.000001>-BOAR A 24 Strength
+slider95:0.5<0,1,0.000001>-BOAR B 24 Pitch
+slider96:0.5<0,1,0.000001>-BOAR B 24 Strength
+slider97:0.5<0,1,0.000001>-BOAR A 25 Pitch
+slider98:0.5<0,1,0.000001>-BOAR A 25 Strength
+slider99:0.5<0,1,0.000001>-BOAR B 25 Pitch
+slider100:0.5<0,1,0.000001>-BOAR B 25 Strength
+slider101:0.5<0,1,0.000001>-BOAR A 26 Pitch
+slider102:0.5<0,1,0.000001>-BOAR A 26 Strength
+slider103:0.5<0,1,0.000001>-BOAR B 26 Pitch
+slider104:0.5<0,1,0.000001>-BOAR B 26 Strength
+slider105:0.5<0,1,0.000001>-BOAR A 27 Pitch
+slider106:0.5<0,1,0.000001>-BOAR A 27 Strength
+slider107:0.5<0,1,0.000001>-BOAR B 27 Pitch
+slider108:0.5<0,1,0.000001>-BOAR B 27 Strength
+slider109:0.5<0,1,0.000001>-BOAR A 28 Pitch
+slider110:0.5<0,1,0.000001>-BOAR A 28 Strength
+slider111:0.5<0,1,0.000001>-BOAR B 28 Pitch
+slider112:0.5<0,1,0.000001>-BOAR B 28 Strength
+slider113:0.5<0,1,0.000001>-BOAR A 29 Pitch
+slider114:0.5<0,1,0.000001>-BOAR A 29 Strength
+slider115:0.5<0,1,0.000001>-BOAR B 29 Pitch
+slider116:0.5<0,1,0.000001>-BOAR B 29 Strength
+slider117:0.5<0,1,0.000001>-BOAR A 30 Pitch
+slider118:0.5<0,1,0.000001>-BOAR A 30 Strength
+slider119:0.5<0,1,0.000001>-BOAR B 30 Pitch
+slider120:0.5<0,1,0.000001>-BOAR B 30 Strength
+slider121:0.5<0,1,0.000001>-BOAR A 31 Pitch
+slider122:0.5<0,1,0.000001>-BOAR A 31 Strength
+slider123:0.5<0,1,0.000001>-BOAR B 31 Pitch
+slider124:0.5<0,1,0.000001>-BOAR B 31 Strength
+slider125:0.5<0,1,0.000001>-BOAR A 32 Pitch
+slider126:0.5<0,1,0.000001>-BOAR A 32 Strength
+slider127:0.5<0,1,0.000001>-BOAR B 32 Pitch
+slider128:0.5<0,1,0.000001>-BOAR B 32 Strength
+slider129:0.5<0,1,0.000001>-BOAR A 33 Pitch
+slider130:0.5<0,1,0.000001>-BOAR A 33 Strength
+slider131:0.5<0,1,0.000001>-BOAR B 33 Pitch
+slider132:0.5<0,1,0.000001>-BOAR B 33 Strength
+slider133:0.5<0,1,0.000001>-BOAR A 34 Pitch
+slider134:0.5<0,1,0.000001>-BOAR A 34 Strength
+slider135:0.5<0,1,0.000001>-BOAR B 34 Pitch
+slider136:0.5<0,1,0.000001>-BOAR B 34 Strength
+slider137:0.5<0,1,0.000001>-BOAR A 35 Pitch
+slider138:0.5<0,1,0.000001>-BOAR A 35 Strength
+slider139:0.5<0,1,0.000001>-BOAR B 35 Pitch
+slider140:0.5<0,1,0.000001>-BOAR B 35 Strength
+slider141:0.5<0,1,0.000001>-BOAR A 36 Pitch
+slider142:0.5<0,1,0.000001>-BOAR A 36 Strength
+slider143:0.5<0,1,0.000001>-BOAR B 36 Pitch
+slider144:0.5<0,1,0.000001>-BOAR B 36 Strength
+slider145:0.5<0,1,0.000001>-BOAR A 37 Pitch
+slider146:0.5<0,1,0.000001>-BOAR A 37 Strength
+slider147:0.5<0,1,0.000001>-BOAR B 37 Pitch
+slider148:0.5<0,1,0.000001>-BOAR B 37 Strength
+slider149:0.5<0,1,0.000001>-BOAR A 38 Pitch
+slider150:0.5<0,1,0.000001>-BOAR A 38 Strength
+slider151:0.5<0,1,0.000001>-BOAR B 38 Pitch
+slider152:0.5<0,1,0.000001>-BOAR B 38 Strength
+slider153:0.5<0,1,0.000001>-BOAR A 39 Pitch
+slider154:0.5<0,1,0.000001>-BOAR A 39 Strength
+slider155:0.5<0,1,0.000001>-BOAR B 39 Pitch
+slider156:0.5<0,1,0.000001>-BOAR B 39 Strength
+slider157:0.5<0,1,0.000001>-BOAR A 40 Pitch
+slider158:0.5<0,1,0.000001>-BOAR A 40 Strength
+slider159:0.5<0,1,0.000001>-BOAR B 40 Pitch
+slider160:0.5<0,1,0.000001>-BOAR B 40 Strength
+slider161:0.5<0,1,0.000001>-BOAR A 41 Pitch
+slider162:0.5<0,1,0.000001>-BOAR A 41 Strength
+slider163:0.5<0,1,0.000001>-BOAR B 41 Pitch
+slider164:0.5<0,1,0.000001>-BOAR B 41 Strength
+slider165:0.5<0,1,0.000001>-BOAR A 42 Pitch
+slider166:0.5<0,1,0.000001>-BOAR A 42 Strength
+slider167:0.5<0,1,0.000001>-BOAR B 42 Pitch
+slider168:0.5<0,1,0.000001>-BOAR B 42 Strength
+slider169:0.5<0,1,0.000001>-BOAR A 43 Pitch
+slider170:0.5<0,1,0.000001>-BOAR A 43 Strength
+slider171:0.5<0,1,0.000001>-BOAR B 43 Pitch
+slider172:0.5<0,1,0.000001>-BOAR B 43 Strength
+slider173:0.5<0,1,0.000001>-BOAR A 44 Pitch
+slider174:0.5<0,1,0.000001>-BOAR A 44 Strength
+slider175:0.5<0,1,0.000001>-BOAR B 44 Pitch
+slider176:0.5<0,1,0.000001>-BOAR B 44 Strength
+slider177:0.5<0,1,0.000001>-BOAR A 45 Pitch
+slider178:0.5<0,1,0.000001>-BOAR A 45 Strength
+slider179:0.5<0,1,0.000001>-BOAR B 45 Pitch
+slider180:0.5<0,1,0.000001>-BOAR B 45 Strength
+slider181:0.5<0,1,0.000001>-BOAR A 46 Pitch
+slider182:0.5<0,1,0.000001>-BOAR A 46 Strength
+slider183:0.5<0,1,0.000001>-BOAR B 46 Pitch
+slider184:0.5<0,1,0.000001>-BOAR B 46 Strength
+slider185:0.5<0,1,0.000001>-BOAR A 47 Pitch
+slider186:0.5<0,1,0.000001>-BOAR A 47 Strength
+slider187:0.5<0,1,0.000001>-BOAR B 47 Pitch
+slider188:0.5<0,1,0.000001>-BOAR B 47 Strength
+slider189:0.5<0,1,0.000001>-BOAR A 48 Pitch
+slider190:0.5<0,1,0.000001>-BOAR A 48 Strength
+slider191:0.5<0,1,0.000001>-BOAR B 48 Pitch
+slider192:0.5<0,1,0.000001>-BOAR B 48 Strength
+slider193:0.5<0,1,0.000001>-BOAR A 49 Pitch
+slider194:0.5<0,1,0.000001>-BOAR A 49 Strength
+slider195:0.5<0,1,0.000001>-BOAR B 49 Pitch
+slider196:0.5<0,1,0.000001>-BOAR B 49 Strength
+slider197:0.5<0,1,0.000001>-BOAR A 50 Pitch
+slider198:0.5<0,1,0.000001>-BOAR A 50 Strength
+slider199:0.5<0,1,0.000001>-BOAR B 50 Pitch
+slider200:0.5<0,1,0.000001>-BOAR B 50 Strength
+slider201:0.5<0,1,0.000001>-BOAR A 51 Pitch
+slider202:0.5<0,1,0.000001>-BOAR A 51 Strength
+slider203:0.5<0,1,0.000001>-BOAR B 51 Pitch
+slider204:0.5<0,1,0.000001>-BOAR B 51 Strength
+slider205:0.5<0,1,0.000001>-BOAR A 52 Pitch
+slider206:0.5<0,1,0.000001>-BOAR A 52 Strength
+slider207:0.5<0,1,0.000001>-BOAR B 52 Pitch
+slider208:0.5<0,1,0.000001>-BOAR B 52 Strength
+slider209:0.5<0,1,0.000001>-BOAR A 53 Pitch
+slider210:0.5<0,1,0.000001>-BOAR A 53 Strength
+slider211:0.5<0,1,0.000001>-BOAR B 53 Pitch
+slider212:0.5<0,1,0.000001>-BOAR B 53 Strength
+slider213:0.5<0,1,0.000001>-BOAR A 54 Pitch
+slider214:0.5<0,1,0.000001>-BOAR A 54 Strength
+slider215:0.5<0,1,0.000001>-BOAR B 54 Pitch
+slider216:0.5<0,1,0.000001>-BOAR B 54 Strength
+slider217:0.5<0,1,0.000001>-BOAR A 55 Pitch
+slider218:0.5<0,1,0.000001>-BOAR A 55 Strength
+slider219:0.5<0,1,0.000001>-BOAR B 55 Pitch
+slider220:0.5<0,1,0.000001>-BOAR B 55 Strength
+slider221:0.5<0,1,0.000001>-BOAR A 56 Pitch
+slider222:0.5<0,1,0.000001>-BOAR A 56 Strength
+slider223:0.5<0,1,0.000001>-BOAR B 56 Pitch
+slider224:0.5<0,1,0.000001>-BOAR B 56 Strength
+slider225:0.5<0,1,0.000001>-BOAR A 57 Pitch
+slider226:0.5<0,1,0.000001>-BOAR A 57 Strength
+slider227:0.5<0,1,0.000001>-BOAR B 57 Pitch
+slider228:0.5<0,1,0.000001>-BOAR B 57 Strength
+slider229:0.5<0,1,0.000001>-BOAR A 58 Pitch
+slider230:0.5<0,1,0.000001>-BOAR A 58 Strength
+slider231:0.5<0,1,0.000001>-BOAR B 58 Pitch
+slider232:0.5<0,1,0.000001>-BOAR B 58 Strength
+slider233:0.5<0,1,0.000001>-BOAR A 59 Pitch
+slider234:0.5<0,1,0.000001>-BOAR A 59 Strength
+slider235:0.5<0,1,0.000001>-BOAR B 59 Pitch
+slider236:0.5<0,1,0.000001>-BOAR B 59 Strength
+slider237:0.5<0,1,0.000001>-BOAR A 60 Pitch
+slider238:0.5<0,1,0.000001>-BOAR A 60 Strength
+slider239:0.5<0,1,0.000001>-BOAR B 60 Pitch
+slider240:0.5<0,1,0.000001>-BOAR B 60 Strength
+slider241:0.5<0,1,0.000001>-BOAR A 61 Pitch
+slider242:0.5<0,1,0.000001>-BOAR A 61 Strength
+slider243:0.5<0,1,0.000001>-BOAR B 61 Pitch
+slider244:0.5<0,1,0.000001>-BOAR B 61 Strength
+slider245:0.5<0,1,0.000001>-BOAR A 62 Pitch
+slider246:0.5<0,1,0.000001>-BOAR A 62 Strength
+slider247:0.5<0,1,0.000001>-BOAR B 62 Pitch
+slider248:0.5<0,1,0.000001>-BOAR B 62 Strength
+slider249:0.5<0,1,0.000001>-BOAR A 63 Pitch
+slider250:0.5<0,1,0.000001>-BOAR A 63 Strength
+slider251:0.5<0,1,0.000001>-BOAR B 63 Pitch
+slider252:0.5<0,1,0.000001>-BOAR B 63 Strength
+slider253:0.5<0,1,0.000001>-BOAR A 64 Pitch
+slider254:0.5<0,1,0.000001>-BOAR A 64 Strength
+slider255:0.5<0,1,0.000001>-BOAR B 64 Pitch
+slider256:0.5<0,1,0.000001>-BOAR B 64 Strength
+
+@init
+probe=slider(256);slider(256)=0.5;wide=slider(256)==0.5;slider(256)=probe;
+buf=1024;
+buf[]=240;buf[1]=125;buf[2]=66;buf[3]=79;buf[4]=65;buf[5]=82;buf[6]=1;
+function pack14(p,x) local(k)(
+  k=max(1,min(16383,8192+floor(16382*(x-0.5)+0.5)));
+  p[]=k&127;p[1]=k>>7;
+);
+
+@block
+// One private SysEx frame per non-neutral block. Ordinary MIDI passes through.
+n=7;i=0;
+loop(wide ? 256 : 64,
+  a=b=slider(i+1);
+  while((t=slider_next_chg(i+1,y))>=0)(
+    t==0 ? a=y;
+    b=y;
+  );
+  (abs(a-0.5)>0.00003 || abs(b-0.5)>0.00003) ? (
+    p=buf+n;p[]=i&127;p[1]=i>>7;
+    pack14(p+2,a);pack14(p+4,b);n+=6;
+  );
+  i+=1;
+);
+n>7 ? (buf[n]=247;midisend_buf(0,buf,n+1););
+while((bytes=midirecv_buf(off,4096,2048))>0)(midisend_buf(off,4096,bytes););
+
+@sample
+spl0=spl0;spl1=spl1;
+
+@gfx 440 110
+gfx_clear=0x28231f;
+gfx_setfont(1,"Arial",16);
+gfx_set(0.4,0.9,0.8,1);gfx_x=12;gfx_y=10;
+gfx_printf("BOAR Automation     |     %d active lanes",(n-7)/6);
+gfx_set(1,1,1,1);gfx_x=12;gfx_y=40;
+gfx_drawstr("Place directly before BOAR 2.6 in the FX chain.");
+gfx_x=12;gfx_y=68;
+gfx_drawstr(wide ? "Run BOAR Draw Wave to edit A/B pitch and strength." : "Limited host. Only slots 1 to 16 are available.");
