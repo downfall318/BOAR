@@ -1,22 +1,48 @@
 # BOAR · Bank Of Automated Resonators
 
-**2.6.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+**2.7.0 for REAPER** · Resonator bank, optional automation companion and excitation extractor. Feed it a synth, then move through a recording's spectral peaks at any speed. Hold one moment and change the chord underneath it. The A/B recordings supply control data. The separate excitation WAV slot supplies audio.
+
+## Play without a recording
+
+1. Send an exciter synth into **BOAR Automation → BOAR**. Update both effects to 2.7 together. For fixed tuning alone you can omit Automation.
+2. Close Audition and open **Tuning**. Click **New manual A** twice within four seconds. This replaces A's map, tuning, automation modes and selection flags. **New manual B** does the same for B. Save a copy first if you need the previous map. Existing REAPER items and shared pair settings stay in place.
+3. Each fresh bank has 64 sustained modes at 110, 220, 330 Hz and successive harmonics, with progressively softer levels. Each is independently tunable. Start with **Modes** at 1 to hear the first by itself. Set Morph to 0% for A or 100% for B. Select **Edit A** or **Edit B**, choose the slot and adjust its Absolute target. Feed in audio to make it ring.
+
+## Draw an absolute pitch sweep
+
+On **Tuning**, the bottom row sets how the selected native slot reads its pitch envelope. The top row sets its base tuning. Use the same units in Draw Wave and BOAR. The script writes a normalized envelope and cannot switch the slot's mode. Changing units reinterprets every existing item on that slot's pitch lane.
+
+| Automation mode | Draw Wave field for A or B | Range | Midpoint |
+|---|---|---|---|
+| Offset st | A Pitch or B Pitch | ±24 semitones | No shift |
+| Hz | A Hz or B Hz | 12–20,000 Hz | 440 Hz |
+| MIDI | A MIDI or B MIDI | 7–127, fractional notes allowed | 69 (440 Hz) |
+
+For a four-second sweep, choose **Edit A**, slot 1 and **Hz** on the bottom row. Select the track and run **BOAR Draw Wave** with these ten fields in order.
+
+```text
+1,1,A Hz,Sine,100,2,0,440,4,128
+```
+
+This draws two cycles from 340 to 540 Hz centered on 440 Hz. For an octave either side of A4, choose **MIDI** and use `1,1,A MIDI,Sine,12,2,0,69,4,128`. MIDI here means note number. It sends no notes to the exciter. For a steady pitch set amplitude to zero.
+
+Absolute automation replaces base pitch while the companion is active, including between items. The default baseline is 440 Hz. Bypass the companion to restore base tuning. Map activity, pruning, morph, post-morph legacy envelopes and sample-rate limits still apply. Hz uses a linear scale on each side of 440. MIDI uses normalized value × 138, with the generator limited to notes 7–127.
 
 ## Draw precise automation items in the REAPER arrange view
 
 Use a REAPER build supporting 256 JSFX parameters. Install **BOAR Automation.jsfx** and update **BOAR.jsfx** together. Put BOAR Automation directly above BOAR in the same track's serial FX chain, after any excitation extractor. Update BOAR Link if you use it. Load **BOAR Draw Wave.lua** from Actions → Show action list → New action → Load ReaScript.
 
-The companion has 256 hidden FX parameters. Each source has 64 slots with independent Pitch and Strength offsets. The action creates only the requested envelope.
+The companion has 256 hidden FX parameters. Each source has 64 slots with independent Pitch and Strength controls. The action creates only the requested envelope.
 
 1. Select the BOAR track. Drag a time selection over the passage. Without a selection the script starts at the edit cursor and defaults to one second.
-2. Run **BOAR Draw Wave**. Choose the Automation instance on the track (1 = first companion), slot 1–64, A Pitch, A Strength, B Pitch or B Strength, and Sine, Triangle, Square, Saw or Ramp.
+2. Run **BOAR Draw Wave**. Choose the Automation instance on the track (1 = first companion), slot 1–64, a source and parameter (such as A Pitch, B Hz or B Strength), and Sine, Triangle, Square, Saw or Ramp.
 3. For a one-second pitch sweep enter amplitude 5, cycles 1, phase 0, offset 0, seconds 1, points per cycle 128. It starts at center, reaches +5 semitones at 0.25 seconds and −5 at 0.75 seconds. Seconds 0 uses the full selection. The dialog remembers previous entries.
 4. Run again on A Strength for the same slot. Try amplitude 6 dB, offset −6 dB and phase 90° for a pulse from 0 down to −12 dB.
 5. Move, trim, loop or edit the automation item in REAPER. The script refuses overlapping items on the same lane. If an envelope is hidden, show the track’s FX envelopes. Use a neutral baseline outside the item.
 
-Pitch spans ±24 semitones and Strength spans ±24 dB. The midpoint (0.5) means no change. Pitch offsets apply after source tuning, including Absolute, before morph and glide. Strength adjusts gain. B lanes follow the original B slot through pairing. With both peaks present, a +12 semitone A offset contributes +6 at 50% morph and zero at 100% B. Use Hear A or Hear B to isolate one side. Existing 2.5 output envelopes including Q still apply after morph.
+In Offset st mode, Pitch spans ±24 semitones and Strength spans ±24 dB. For offsets the midpoint (0.5) means no change. Pitch offsets apply after source tuning, including Absolute, before morph and glide. Strength adjusts gain. B lanes follow the original B slot through pairing. With both peaks present, a +12 semitone A offset contributes +6 at 50% morph and zero at 100% B. Use Hear A or Hear B to isolate one side. Existing 2.5 output envelopes including Q still apply after morph.
 
-The companion sends private MIDI SysEx to BOAR. Keep MIDI routing enabled between them. Bypass both together if routing MIDI to external gear, since a bypassed bank cannot consume the messages. Bypassing just Automation resets its offsets. Each audio block carries a linear ramp from the first to the last value per active lane, sampled at most 32 samples apart. Use smaller audio blocks for fast shapes or sharp steps. The local test host covers the first 16 slots and the generator tests mock the arrange API. Verify all 64 slots in REAPER.
+The companion sends private MIDI SysEx to BOAR. Keep MIDI routing enabled between them. Bypass both together if routing MIDI to external gear, since a bypassed bank cannot consume the messages. Bypassing just Automation restores the base tuning and gain. Each audio block carries a linear ramp from the first to the last value per active lane, sampled at most 32 samples apart. Use smaller audio blocks for fast shapes or sharp steps. The local test host covers the first 16 slots and the generator tests mock the arrange API. Verify all 64 slots in REAPER.
 
 ## Emergency mute and body tuning
 
@@ -215,7 +241,7 @@ Both maps must be loaded. Under **Controls → Morph**, choose a motion source.
 
 - **Map** shows original frequency tracks on a log scale. Click a line or one of the 64 numbered slots across four pages. The orange line follows the selected slot on the displayed source.
 - Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
-- **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
+- **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. In Offset st mode, Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
 - **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
 - **Crossfade** under Large jumps feeds the outgoing and incoming filters from the live exciter and fades between them over 5–3000 ms. Further jumps during the fade retarget the incoming filter. One extra voice per mode bounds CPU use. Try 250 ms for abrupt map changes.
 - **Leave ringing tails** lets the previous filter decay on frequency jumps above roughly 1.7 semitones. Each slot keeps one outgoing voice. A later jump can replace it. Glide smooths the active frequency and Q.
