@@ -1,10 +1,10 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.7.1 | MIT | downfall318/BOAR
+// v2.8.0 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,10,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Vocal setup A,Load excitation WAV,MUTE ALL,Resume audio}>Action
+slider2:0<0,10,1{Idle,Analyze A,Restore A demo,Clear ringing and MIDI,Analyze B,Remove B,Load B chimes,Super setup A,Load excitation WAV,MUTE ALL,Resume audio}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -61,13 +61,14 @@ slider54:0<-100,100,0.1>CC to morph (%)
 slider55:0<-5,5,0.01>CC to Q (octaves)
 slider56:0<-100,100,0.1>Wheel to position (%)
 slider57:0<-100,100,0.1>Wheel to morph (%)
-slider58:0<0,2,1{Standard,Vocal detail,Super resolution}>Analysis for next import
+slider58:0<0,1,1{Standard,Super resolution}>Analysis for next import
 slider59:0<0,33,1{A,B,A link 1,B link 1,A link 2,B link 2,A link 3,B link 3,A link 4,B link 4,A link 5,B link 5,A link 6,B link 6,A link 7,B link 7,A link 8,B link 8,A link 9,B link 9,A link 10,B link 10,A link 11,B link 11,A link 12,B link 12,A link 13,B link 13,A link 14,B link 14,A link 15,B link 15,A link 16,B link 16}>Drop destination and link
 slider60:0<0,2,1{Live resonators,Listen to map,Live plus map}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
-slider63:0<-18,18,0.1>Overtone band (dB)
-slider64:0<0,1,1{Full bank,Band only}>Overtone solo
+// Keep legacy envelope numbering intact.
+slider63:0<0,1,1>-Reserved 63
+slider64:0<0,1,1>-Reserved 64
 slider65:0.5<0,1,0.000001>-BOAR 01 Pitch
 slider66:0.5<0,1,0.000001>-BOAR 02 Pitch
 slider67:0.5<0,1,0.000001>-BOAR 03 Pitch
@@ -430,15 +431,15 @@ function startanalysis(handle) local(ch,sr,n)(
   handle>=0 ? (
     file_riff(handle,ch,sr);
     (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
-      detail=slider58;
-      fftN=detail==2 ? 8192 : 4096;
-      window=detail==2 ? min(8192,2*floor(sr*0.0425)) : detail ? min(4096,2*floor(sr*0.0225)) : 4096;
+      detail=slider58>0;
+      fftN=detail ? 8192 : 4096;
+      window=detail ? min(8192,2*floor(sr*0.0425)) : 4096;
       hop=floor(sr*0.02);
       n=min(file_avail(handle),min(waveN ? 2812480 : 3801088,1024*hop*ch));
       shortened=n<file_avail(handle);
       samples=floor(file_mem(handle,audio,n)/ch);
       samples>=64 ? (
-        detail==2 ? hop=max(ceil(samples/4096),ceil(sr*0.002)) : detail ? hop=max(ceil(samples/1024),ceil(sr*0.005));
+        detail ? hop=max(ceil(samples/4096),ceil(sr*0.002));
         channels=ch; rate_in=sr; count=ceil(samples/hop);
         work=active==mapA ? mapB : mapA;
         memset(work,0,1310720); row=0; highest=0; busy=1; status=0;
@@ -622,8 +623,6 @@ pitchVersion==1 ? file_mem(0,pitchModes,128) : memset(pitchModes,0,128);
 slider_show(slider60,slider37==0 || slider37==4);
 slider_show(slider61,slider37==0 || slider37==4);
 slider_show(slider62,slider37==0 || slider37==4);
-slider_show(slider63,slider37==0 || slider37==4);
-slider_show(slider64,slider37==0 || slider37==4);
 slider_show(slider58,slider37==0 || slider37==4);
 slider_show(slider59,slider37==0 || slider37==4);
 showPage=slider37==6 || slider37==4;
@@ -991,10 +990,7 @@ step<=0 ? (
       );
     );
     // Full boost through 300 Hz, fading to zero at 600 Hz.
-    // Feather the edges as a partial moves into or out of the band.
-    bandLo=700; bandHi=1700;
-    band=clamp(min(10*(v[9]/bandLo-0.9),10*(1.1-v[9]/bandHi)),0,1);
-    v[11]=amp*(slider64 ? band : 1)*db(48*laneValue(129+i,blockoff)+c[]+gainEdit+slider63*band+slider61*clamp(2-v[9]/300,0,1));
+    v[11]=amp*db(48*laneValue(129+i,blockoff)+c[]+gainEdit+slider61*clamp(2-v[9]/300,0,1));
     norm+=amp*amp;
     v[12]=slider17*0.01*(wrap(i*0.618+0.5)*2-1);
     i+=1;
