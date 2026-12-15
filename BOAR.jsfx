@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.8.0 | MIT | downfall318/BOAR
+// v2.9.0 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -67,7 +67,7 @@ slider60:0<0,2,1{Live resonators,Listen to map,Live plus map}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
 // Keep legacy envelope numbering intact.
-slider63:0<0,1,1>-Reserved 63
+slider63:-1<-1,100,0.1>Dry (% / negative = follow Wet inversely)
 slider64:0<0,1,1>-Reserved 64
 slider65:0.5<0,1,0.000001>-BOAR 01 Pitch
 slider66:0.5<0,1,0.000001>-BOAR 02 Pitch
@@ -683,6 +683,7 @@ slider_show(slider18,showPage);
 slider_show(slider19,showPage);
 slider_show(slider20,showPage);
 slider_show(slider21,showPage);
+slider_show(slider63,showPage);
 slider_show(slider22,showPage);
 slider_show(slider25,showPage);
 slider_show(slider36,showPage);
@@ -1009,6 +1010,7 @@ step<=0 ? (
   toneLevel=db(slider62);
   cutoff=body[3]>=1 ? 1 : 1-exp(-2*$pi*100*200^body[3]/srate);
   gain=db(slider20); wet=browser ? 1 : slider21*0.01;
+  dry=browser ? 0 : slider63<0 ? 1-wet : slider63*0.01;
 );
 !slider6 && !slider35 ? motionTime+=1/(srate*slider32);
 step-=1; blockoff+=1; elapsed+=1/srate;
@@ -1083,7 +1085,7 @@ outL=outL*(1-listenMix)+toneSum*toneMix*toneLevel;
 outR=outR*(1-listenMix)+toneSum*toneMix*toneLevel;
 outL*=gain; outR*=gain;
 slider25 ? (outL/=sqrt(1+outL*outL); outR/=sqrt(1+outR*outR););
-spl0=(xinL+pluck)*(1-wet)+outL*wet; spl1=(xinR+pluck)*(1-wet)+outR*wet;
+spl0=(xinL+pluck)*dry+outL*wet; spl1=(xinR+pluck)*dry+outR*wet;
 
 resumeGain<1 ? (
   resumeGain=min(1,resumeGain+100/srate);
@@ -1153,7 +1155,7 @@ slider38 ? (
   ink(0.14,0.19,0.24);gfx_rect(10,28,gfx_w-20,3);
   ink(1,0.68,0.29);gfx_rect(10,28,(gfx_w-20)*response,3);
 );
-button(10,33,85,"Audition",browser) ? (browser=!browser;solo=0;hearLive=0;);
+button(10,33,85,"Audition",browser) ? (browser=!browser;solo=0;hearLive=1;);
 button(96,33,30,"<",0) ? selected=(selected+48)%64;
 button(127,33,30,">",0) ? selected=(selected+16)%64;
 gx=(gfx_w-170)/16;
@@ -1178,7 +1180,8 @@ browser ? (
     ) : needMark=1;
   );
   button(320,60,105,"Clear marks",0) ? memset(gf+64,0,64);
-  button(430,60,110,hearLive ? "Live input" : "Map tones",!hearLive) ? hearLive=!hearLive;
+  button(430,60,55,"Wet",hearLive) ? hearLive=1;
+  button(485,60,55,"Sine",!hearLive) ? hearLive=0;
   button(545,60,105,"Restore all",0) ? (clearbank(editB);needMark=0;);
   ink(0.9,0.95,1);
   label(10,88,needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
@@ -1204,7 +1207,8 @@ browser ? (
       shown+=1;
     );gi+=1;
   );
-  ink(1,1,1);sprintf(#kept,"%s  %d / 64",editB ? "B" : "A",shown);label(655,64,#kept);
+  ink(1,1,1);sprintf(#kept,"%s  %d / 64",editB ? "B" : "A",shown);label(748,64,#kept);
+  button(650,60,96,"Mute bank",0) ? (memset(gf+128,1,64);solo=0;);
 ) : (
 gc=cfg+selected*16;
 gtrack=editB ? partner(selected) : selected;
@@ -1350,7 +1354,7 @@ lane==8 ? (
     gx=10+gi*(gfx_w-20)/256;gy=min(1,trace[(traceIndex+gi)%256])*30;
     gfx_line(gx,283-gy,gx,283+gy);gi+=1;
   );
-  label(10,321,xerror==1 ? "Could not open mono/stereo WAV" : xerror==2 ? "WAV truncated at 980000 frames" : xerror==3 ? "Finish map analysis before dropping a WAV" : "Drop one excitation WAV here. Use External after a sampler. Wet 0% monitors the source.");
+  label(10,321,xerror==1 ? "Could not open mono/stereo WAV" : xerror==2 ? "WAV truncated at 980000 frames" : xerror==3 ? "Finish map analysis before dropping a WAV" : "Drop one excitation WAV here. Use External after a sampler. Set Dry 100%, Wet 0% for source.");
 ) : lane==6 ? (
   bwg=(gfx_w-100)/5;
   ink(1,1,1);label(10,141,"Bank");
