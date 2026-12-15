@@ -392,7 +392,10 @@ function demo() local(i,j,t,p)(
   ); defaults();measureMap(active,frames,centers);
 );
 !frames ? (
-  resetcurve(); demo();
+  // Two silent endpoints keep interpolation and saved map headers valid.
+  active=mapA; source=3; frames=2; aspan=duration=peak=1;
+  memset(active,0,640); memset(centers,0,128);
+  bframes=0; resetcurve(); defaults();
   seq=4000; si=0; loop(257,seq[si]=si/256;si+=1;);
 );
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
@@ -1205,6 +1208,7 @@ gcount=editB ? bframes : frames;
 gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
+!editB && source==3 ? strcpy(#info,"A empty - drop WAV or open Tuning");
 busy ? sprintf(#info,"Analyzing %d / %d",row,count);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");

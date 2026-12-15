@@ -7,6 +7,7 @@ int main(){
  assert(ysfx_load_file(f,"lanetest.jsfx",0)&&ysfx_compile(f,0));ysfx_init(f);
  auto v=[&](const char*n)->double&{auto p=ysfx_find_var(f,n);assert(p);return *p;};
  auto set=[&](int i,double x){ysfx_slider_set_value(f,i-1,x);};
+ set(2,2); // Explicit demo fixture.
  set(3,1);set(9,1);set(60,1);set(25,0);
  auto play=[&](double p,double gain){
  v("testPitch")=.5+p/48;v("testStrength")=.5+gain/48;v("testQ")=.5;

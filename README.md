@@ -61,9 +61,9 @@ Save a project copy and back up the old files. Close REAPER and replace files **
 
 ## First sound
 
-Use a fresh instance on an empty track. Lower your monitor level, start playback and leave **Audition** above the grid off.
+New instances start with both banks empty. Drop a WAV on the editor or open **Tuning → New manual A** to build a bank. Saved projects retain their maps. For this demo, use a fresh instance on an empty track. Lower your monitor level, start playback and leave **Audition** above the grid off.
 
-1. In **Controls → Play and import**, leave the **Audition** dropdown on **Live resonators**.
+1. In **Controls → Play and import**, choose **Action → Restore A demo** and leave the **Audition** dropdown on **Live resonators**.
 2. In the graphical editor below the sliders, click **Body → Pluck**. You should hear a short ringing sound through the built-in A map. Resize the editor to at least 820 × 380 pixels if the buttons are cut off.
 3. For continuous sound, choose **Controls → Levels and transitions**. Set **Dry** to 0%, **Wet** to 100% and slowly raise **Noise exciter** from its minimum to −36 dB. Turn noise back down to its minimum when you switch to an external instrument.
 
@@ -71,7 +71,7 @@ Click the red **MUTE ALL** button at the top left, or select **Action → MUTE A
 
 ## Hear both banks
 
-Keep the noise running from the previous step. On a fresh instance, choose **Action → Load B chimes**. This replaces B, so save any existing B map first.
+Keep the noise running from the previous step. Choose **Action → Load B chimes**. This replaces B, so save any existing B map first.
 
 1. Close the **Audition** grid. You should see **Edit A** and **Edit B**. These select what you change. Either selection lets you hear the mix.
 2. Choose **Controls → Crossfade** and set **Crossfade motion** to **Off**.
@@ -173,7 +173,7 @@ For repeatable movements, click **Sequence**, draw a position curve and enable *
 
 ## Crossfade between two sounds
 
-Try a sustained chord through a bell and a bowed string. Set **Action → Analyze A** on the bell. After it finishes, select the string WAV and choose **Analyze B**. You can also leave the built-in demo on A and load only B.
+Try a sustained chord through a bell and a bowed string. Set **Action → Analyze A** on the bell. After it finishes, select the string WAV and choose **Analyze B**. You can also choose **Action → Restore A demo** and load only B.
 
 1. Automate **Crossfade A to B** from 0% to 100% for an equal-power fade. Open **Fade** in the graphical editor for pairing and overrides.
 2. **Follow A** samples both maps at the same percentage, even with different durations. A sets the traversal time. Try **Independent** and set B to a fixed position while A moves, or automate B position separately.
@@ -198,7 +198,7 @@ Both maps must be loaded. Under **Controls → Crossfade**, choose a motion sour
 
 ## Try a plucked instrument
 
-Load BOAR on a track with processing active. On a fresh instance the A demo works immediately. Exit Audition, choose **Body** beside Fade and click **Pluck**. For a starting patch set Modes to 8, Sharpness to 16, Wet to 55% and Rate to 0.05. Choose Bandpass on the Bank row and try another pluck. Keep the Audition slider on Live resonators. Map tones bypass the body.
+Load BOAR on a track with processing active. Choose **Action → Restore A demo** on a fresh instance. Exit Audition, choose **Body** beside Fade and click **Pluck**. For a starting patch set Modes to 8, Sharpness to 16, Wet to 55% and Rate to 0.05. Choose Bandpass on the Bank row and try another pluck. Keep the Audition slider on Live resonators. Map tones bypass the body.
 
 The top row sets the bank. The second row assigns the selected numbered slot or restores Inherit. All slots use Modal on first load. Bank and slot settings save with the project. Importing A resets the slot overrides. Reset bank restores the shared controls and leaves overrides intact.
 

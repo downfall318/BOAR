@@ -11,6 +11,7 @@ int main(int argc,char**){
  ysfx_set_sample_rate(f,48000);ysfx_init(f);
  auto v=[&](const char*n)->double&{return *ysfx_find_var(f,n);};
  auto set=[&](int i,double n){ysfx_slider_set_value(f,i-1,n);};
+ set(2,2); // Explicit demo fixture.
  float a[256],d[256];float* io[]={a,d};
  auto run=[&](){
  for(int i=0;i<256;i++)a[i]=d[i]=0;

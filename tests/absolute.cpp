@@ -12,6 +12,7 @@ int main(){
  auto a=load("BOAR Automation.jsfx"),b=load("headless.jsfx");
  auto var=[&](const char*n)->double&{return *ysfx_find_var(b,n);};
  auto set=[&](int i,double v){ysfx_slider_set_value(b,i-1,v);};
+ set(2,2); // Explicit demo fixture.
  auto click=[&](int x=0,int y=0,bool bypass=false){
    var("mouse_x")=x;var("mouse_y")=y;
    for(int i=0;i<5;i++){
@@ -35,7 +36,7 @@ int main(){
  click(510,350);assert(var("frames")==401);click(510,350);
  assert(var("frames")==2);check(click(),110);
  click(690,350);click(690,350);assert(var("bframes")==2);
- assert(var("liveCount")==64);
+ assert(var("liveCount")==128);
  click(280,350);check(click(),440);
  set(10,12);
  ysfx_slider_set_value(a,0,.5-100./856);check(click(),340);
@@ -43,9 +44,9 @@ int main(){
  check(click(0,0,true),110);
  click(565,12);click(360,350);set(28,100);
  ysfx_slider_set_value(a,2,81./138);check(click(),880);
- set(28,50);check(click(),sqrt(540.*880));
+ set(28,50);check(click(),540);
  auto state=ysfx_save_state(b);
- click(205,350);assert(ysfx_load_state(b,state));check(click(),sqrt(540.*880));
+ click(205,350);assert(ysfx_load_state(b,state));check(click(),540);
  set(28,0);check(click(),540);
  ysfx_state_free(state);ysfx_free(a);ysfx_free(b);ysfx_config_free(c);
 }

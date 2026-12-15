@@ -6,6 +6,7 @@ int main(){
  auto c=ysfx_config_new();auto f=ysfx_new(c);
  assert(ysfx_load_file(f,"headless.jsfx",0)&&ysfx_compile(f,0));ysfx_init(f);
  auto set=[&](int i,double x){ysfx_slider_set_value(f,i-1,x);};
+ set(2,2); // Explicit demo fixture.
  auto run=[&](int down,float value){
  *ysfx_find_var(f,"mouse_x")=25;*ysfx_find_var(f,"mouse_y")=12;
  *ysfx_find_var(f,"mouse_cap")=down;

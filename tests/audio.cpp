@@ -14,6 +14,7 @@ int main(){
   assert(ysfx_load_file(f,"BOAR.jsfx",0)&&ysfx_compile(f,0));
   ysfx_set_sample_rate(f,rate);ysfx_init(f);
   auto set=[&](int n,double x){ysfx_slider_set_value(f,n-1,x);};
+ set(2,2); // Explicit demo fixture.
   set(3,1);set(9,1);set(10,24);set(12,100);set(25,0);
   float l[1024],r[1024];float *io[]={l,r};
   auto block=[&](int n,float impulse){

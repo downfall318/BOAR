@@ -19,7 +19,12 @@ int main(int argc,char** argv){
  return sum;};
  auto var=[&](const char*s){return *ysfx_find_var(f,s);};
  auto set=[&](int i,double x){ysfx_slider_set_value(f,i-1,x);};
- assert(run(100)>0);
+ assert(run(8)==0 && var("source")==3 && var("bframes")==0);
+ auto empty=ysfx_save_state(f);assert(empty);
+ set(2,2);assert(run(100)>0 && var("frames")==401);
+ assert(ysfx_load_state(f,empty));ysfx_state_free(empty);
+ assert(run(8)==0 && var("source")==3);
+ set(2,2);assert(run(12)>0);
  auto visible=[&](int i){return (ysfx_get_slider_visibility(f)>>(i-1))&1;};
  assert(visible(3)&&visible(37)&&!visible(31));
  set(37,2);run(1);assert(visible(31)&&!visible(3)&&visible(1));

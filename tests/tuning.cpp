@@ -7,6 +7,7 @@ int main(){
  assert(ysfx_load_file(f,"headless.jsfx",0)&&ysfx_compile(f,0));ysfx_init(f);
  auto v=[&](const char*n)->double&{return *ysfx_find_var(f,n);};
  auto set=[&](int i,double x){ysfx_slider_set_value(f,i-1,x);};
+ set(2,2); // Explicit demo fixture.
  auto click=[&](int x=0,int y=0){
  v("mouse_x")=x;v("mouse_y")=y;
  for(int i=0;i<8;i++){v("mouse_cap")=i?0:1;float a[128]={},d[128]={};float* io[]={a,d};ysfx_process_float(f,io,io,2,2,128);}
