@@ -1,5 +1,5 @@
 desc:BOAR - Bank Of Automated Resonators
-// v2.2.0 | MIT | downfall318/BOAR
+// v2.2.1 | MIT | downfall318/BOAR
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
 tags: filter spectral modulation
@@ -69,25 +69,9 @@ slider62:-30<-60,-12,0.5>Map tone level (dB)
 slider63:0<-18,18,0.1>Overtone band (dB)
 slider64:0<0,1,1{Full bank,Band only}>Overtone solo
 @init
-xp=22000;trace=23000;wave=7400000;
-ex_defaults(xp);ex_reset();
-function loadexc(h) local(n,ch,sr,j,k,len)(
-  xerror=1;
-  h>=0 ? (
-    file_riff(h,ch,sr);
-    (ch==1 || ch==2) && sr>0 ? (
-      len=floor(file_avail(h)/ch);
-      n=min(980000,len);
-      n>1 ? (
-        j=floor(file_mem(h,audio,n*ch)/ch);
-        j>1 ? (
-          k=0;loop(j,wave[k]=ch==1 ? audio[k] : (audio[2*k]+audio[2*k+1])*0.5;k+=1;);
-          waveN=j;waveRate=sr;waveAt=0;xp[8]=3;xerror=j<len ? 2 : 0;
-        );
-      );
-    );file_close(h);
-  );
-);
+// Per-source flags by native track number. Removed, marked, muted.
+flags=24000;
+function clearbank(side)(memset(flags+side*192,0,192);solo=0;);
 body=31000; stringbuf=98304;
 function factoryBody()(
   memset(body,0,16); body[1]=0.75; body[2]=0.35; body[3]=1;
@@ -135,7 +119,30 @@ function resetcurve() local(j)(
 function partner(idx) local(link)(
   link=cfg[idx*16+6]; link>0 ? link-1 : idx;
 );
+function ownerof(idx) local(k,result)(
+  k=0;result=idx;loop(64,partner(k)==idx ? result=k;k+=1;);result;
+);
+xp=22000;trace=23000;wave=7400000;
+ex_defaults(xp);ex_reset();
+function loadexc(h) local(n,ch,sr,j,k,len)(
+  xerror=1;
+  h>=0 ? (
+    file_riff(h,ch,sr);
+    (ch==1 || ch==2) && sr>0 ? (
+      len=floor(file_avail(h)/ch);
+      n=min(980000,len);
+      n>1 ? (
+        j=floor(file_mem(h,audio,n*ch)/ch);
+        j>1 ? (
+          k=0;loop(j,wave[k]=ch==1 ? audio[k] : (audio[2*k]+audio[2*k+1])*0.5;k+=1;);
+          waveN=j;waveRate=sr;waveAt=0;xp[8]=3;xerror=j<len ? 2 : 0;
+        );
+      );
+    );file_close(h);
+  );
+);
 function defaults() local(i,p)(
+  clearbank(0);
   memset(cfg,0,1024);
   i=0; loop(64,p=cfg+i*16; p[1]=1; p[3]=1; i+=1;);
   solo=0;
@@ -159,7 +166,7 @@ function demo() local(i,j,t,p)(
 );
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 function chimes() local(j,k,t,p)(
-  busy=0; status=0; bframes=0; bspan=300; bduration=6; bpeak=1;
+  clearbank(1); busy=0; status=0; bframes=0; bspan=300; bduration=6; bpeak=1;
   memset(secondary,0,301*320);
   j=0; loop(301,
     t=2*$pi*j/300;
@@ -258,7 +265,7 @@ function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
     busy=0;
     highest>0 ? (
       targetB ? (
-        bframes=0;
+        clearbank(1); bframes=0;
         memcpy(secondary,work,320*count);
         bspan=samples/hop; bduration=samples/rate_in; bpeak=highest; bframes=count;
       ) : (
@@ -322,6 +329,8 @@ xversion==1 ? (
   waveN ? file_mem(0,wave,waveN);
 ) : (ex_defaults(xp);xp[8]=waveN=0;);
 
+selectionVersion=1;file_var(0,selectionVersion);
+selectionVersion==1 ? file_mem(0,flags,384) : memset(flags,0,384);
 @slider
 slider_show(slider60,slider37==0 || slider37==4);
 slider_show(slider61,slider37==0 || slider37==4);
@@ -535,6 +544,10 @@ step<=0 ? (
     c[8]=pos;
     ma=5000; mb=5010;
     readmap(active,frames,pos*(source ? aspan : frames-1),peak,i,ma);
+    bi=partner(i);
+    skipA=flags[i] || flags[128+i];
+    skipB=flags[192+bi] || flags[320+bi];
+    skipA ? (ma[]=0;ma[1]=0;);
     hz=ma[]; amp=ma[1]; pitchEdit=ma[2]; gainEdit=ma[3]; qEdit=ma[4];
     c[9]=slider29 ? slider30*0.01 : pos;
     blend=slider28*0.01;
@@ -542,9 +555,11 @@ step<=0 ? (
     slider31 && bframes ? blend+=(motion(mt)-blend)*slider33*0.01;
     blend=clamp(blend+(wheel*slider57+ccval*slider54+response*slider44)*0.01,0,1);
     c[7]>0 ? blend=(c[7]-1)*0.01;
+    browser ? blend=editB && bframes ? 1 : 0;
     c[10]=blend; c[11]=wrap(mt);
     bframes && blend>0 ? (
       readmap(secondary,bframes,c[9]*bspan,bpeak,partner(i),mb);
+      skipB ? (mb[]=0;mb[1]=0;);
       // Use the sounding endpoint's pitch for unmatched peaks.
       amp>0 && mb[1]>0 ? (
         hz*=exp(log(mb[]/hz)*blend);
@@ -556,7 +571,8 @@ step<=0 ? (
       );
       amp+=(mb[1]-amp)*blend;
     );
-    muted=solo ? solo!=i+1 : (i>=slider9 || c[5]);
+    muted=solo ? solo!=i+1 : (!browser && (i>=slider9 || c[5]));
+    (blend<=0 && skipA) || (blend>=1 && skipB) || (skipA && skipB) ? muted=1;
     c[12]=amp;
     muted ? (amp=0; v[26]=0; v[40]=0;);
     hz>0 ? (
@@ -620,7 +636,7 @@ step<=0 ? (
   drive=db(slider19); noise=slider18<=-90 ? 0 : db(slider18);
   toneLevel=db(slider62);
   cutoff=body[3]>=1 ? 1 : 1-exp(-2*$pi*100*200^body[3]/srate);
-  gain=db(slider20); wet=slider21*0.01;
+  gain=db(slider20); wet=browser ? 1 : slider21*0.01;
 );
 !slider6 && !slider35 ? motionTime+=1/(srate*slider32);
 step-=1; blockoff+=1; elapsed+=1/srate;
@@ -685,7 +701,7 @@ function exchange(p,q) local(j,tmp)(
 );
 li=0; loop(liveCount,
   i=liveList[li]; v=voices+i*48; v[6]+=v[13];
-  (slider60 || toneMix>0.00001) && v[9]>0 ? (
+  ((browser ? !hearLive : slider60) || toneMix>0.00001) && v[9]>0 ? (
     // Separate phase survives jumps between resonator voices.
     phaseSlot=8000+i;
     phaseSlot[]=wrap(phaseSlot[]+v[9]/srate);
@@ -711,8 +727,8 @@ li=0; loop(liveCount,
     abs(v[20])+abs(v[21])+abs(v[22])+abs(v[23])<0.0000001 ? v[26]=0;
   ); ); li+=1;
 );
-listenMix+=min(1,500/srate)*((slider60==1)-listenMix);
-toneMix+=min(1,500/srate)*((slider60>0)-toneMix);
+listenMix+=min(1,500/srate)*((browser ? !hearLive : slider60==1)-listenMix);
+toneMix+=min(1,500/srate)*((browser ? !hearLive : slider60>0)-toneMix);
 outL=outL*(1-listenMix)+toneSum*toneMix*toneLevel;
 outR=outR*(1-listenMix)+toneSum*toneMix*toneLevel;
 outL*=gain; outR*=gain;
@@ -757,9 +773,9 @@ gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 !gdown ? gdrag=0;
 ink(0.35,0.86,0.73); label(10,8,"BOAR   /   2.2");
 !bframes ? editB=0;
-button(480,4,65,"Edit A",!editB) ? editB=0;
+button(480,4,65,browser ? "Hear A" : "Edit A",!editB) ? (editB=0;solo=0;);
 bframes ? (
-  button(545,4,65,"Edit B",editB) ? editB=1;
+  button(545,4,65,browser ? "Hear B" : "Edit B",editB) ? (editB=1;solo=0;);
   sprintf(#mix,"B %.1f%%",100*cfg[selected*16+10]); label(616,8,#mix);
 ) : label(550,8,"B empty");
 gmap=editB ? secondary : active;
@@ -777,7 +793,7 @@ slider38 ? (
   ink(0.14,0.19,0.24);gfx_rect(10,28,gfx_w-20,3);
   ink(1,0.68,0.29);gfx_rect(10,28,(gfx_w-20)*response,3);
 );
-button(10,33,85,"Audition",browser) ? (browser=!browser;solo=0;);
+button(10,33,85,"Audition",browser) ? (browser=!browser;solo=0;hearLive=0;);
 button(96,33,30,"<",0) ? selected=(selected+48)%64;
 button(127,33,30,">",0) ? selected=(selected+16)%64;
 gx=(gfx_w-170)/16;
@@ -787,31 +803,48 @@ gi=floor(selected/16)*16; loop(16,
   gi+=1;
 );
 browser ? (
-  button(10,60,87,"Listen all",!solo) ? solo=0;
-  button(100,60,100,"Unmute all",0) ? (gi=0;loop(64,cfg[16*gi+5]=0;gi+=1;);solo=0;);
-  button(205,60,110,"Keep marked",0) ? (
-    marked=0;gi=0;loop(64,marked+=cfg[gi*16+13];gi+=1;);
-    marked ? (gi=0;loop(64,cfg[gi*16+5]=!cfg[gi*16+13];gi+=1;);solo=0;slider9=64;sliderchange(slider9););
+  gf=flags+192*editB;
+  button(10,60,87,"End solo",!solo) ? solo=0;
+  button(100,60,100,"Unmute",0) ? (memset(gf+128,0,64);solo=0;);
+  marked=0;gi=0;loop(64,marked+=gf[64+gi];gi+=1;);
+  button(205,60,110,marked ? "Keep marked" : solo ? "Keep solo" : "Keep",0) ? (
+    marked || solo ? (
+      gi=0;loop(64,
+        keepSlot=marked ? gf[64+gi] : gi==(editB ? partner(solo-1) : solo-1);
+        gf[gi]=!keepSlot;gf[64+gi]=gf[128+gi]=0;
+        gi+=1;
+      );
+      solo=0;slider9=64;sliderchange(slider9);needMark=0;
+    ) : needMark=1;
   );
-  button(320,60,105,"Clear marks",0) ? (gi=0;loop(64,cfg[gi*16+13]=0;gi+=1;););
-  button(430,60,110,"Map tones",slider60==1) ? (slider60=slider60==1 ? 0 : 1;sliderchange(slider60););
-  sprintf(#count,"%d sounding",liveCount);label(547,64,#count);
-  ink(0.9,0.95,1);label(10,88,"Click: solo / release     Shift-click: mark     Right-click: mute     Green: marked     Gray: muted or inactive");
+  button(320,60,105,"Clear marks",0) ? memset(gf+64,0,64);
+  button(430,60,110,hearLive ? "Live input" : "Map tones",!hearLive) ? hearLive=!hearLive;
+  button(545,60,105,"Restore all",0) ? (clearbank(editB);needMark=0;);
+  ink(0.9,0.95,1);
+  label(10,88,needMark ? "Solo a tile or Shift-click one or more tiles before pressing Keep." : "Click to solo   /   Shift-click to mark   /   Right-click to mute   /   Keep affects only the bank you hear");
   gw=(gfx_w-20)/8; gh=max(24,(gfx_h-112)/8);
-  gi=0;loop(64,
-    gc=cfg+gi*16;gx=10+(gi%8)*gw;gy=108+floor(gi/8)*gh;
-    hit(gx,gy,gw-3,gh-2) ? (
-      gpress ? (selected=gi;mouse_cap&8 ? gc[13]=!gc[13] : solo=solo==gi+1 ? 0 : gi+1;);
-      gright ? (gc[5]=!gc[5];solo=0;);
-    );
-    solo==gi+1 ? ink(0.7,0.36,0.07) : gc[13] ? ink(0.07,0.39,0.33) : ink(0.13,0.19,0.25);
-    gfx_rect(gx,gy,gw-3,gh-2);
-    gc[5] || gi>=slider9 || !gc[12] ? ink(0.54,0.59,0.65) : ink(1,1,1);
-    sprintf(#slot,"%02d  %d Hz",gi+1,gc[12] ? voices[gi*48+9] : 0);
-    label(gx+3,gy+3,#slot);
-    ink(0.4,0.85,0.74);gfx_rect(gx,gy+gh-5,(gw-3)*sqrt(min(1,gc[12])),2);
-    gi+=1;
+  gi=shown=0;loop(64,
+    !gf[gi] ? (
+      oi=editB ? ownerof(gi) : gi;
+      gc=cfg+oi*16;gx=10+(shown%8)*gw;gy=108+floor(shown/8)*gh;
+      hit(gx,gy,gw-3,gh-2) ? (
+        gpress ? (
+          selected=oi;needMark=0;
+          mouse_cap&8 ? gf[64+gi]=!gf[64+gi] :
+            (gf[128+gi]=0;solo=solo==oi+1 ? 0 : oi+1;);
+        );
+        gright ? (gf[128+gi]=!gf[128+gi];solo=0;);
+      );
+      solo==oi+1 ? ink(0.7,0.36,0.07) : gf[64+gi] ? ink(0.07,0.39,0.33) : ink(0.13,0.19,0.25);
+      gfx_rect(gx,gy,gw-3,gh-2);
+      gf[128+gi] || !gc[12] ? ink(0.54,0.59,0.65) : ink(1,1,1);
+      sprintf(#slot,"%02d  %d Hz",gi+1,gc[12] ? voices[oi*48+9] : 0);
+      label(gx+3,gy+3,#slot);
+      ink(0.4,0.85,0.74);gfx_rect(gx,gy+gh-5,(gw-3)*sqrt(min(1,gc[12])),2);
+      shown+=1;
+    );gi+=1;
   );
+  ink(1,1,1);sprintf(#kept,"%s  %d / 64",editB ? "B" : "A",shown);label(655,64,#kept);
 ) : (
 gc=cfg+selected*16;
 gtrack=editB ? partner(selected) : selected;
@@ -905,7 +938,7 @@ lane==7 ? (
     loop(gcount,
       gp=gmap+gi*320+gj*5;
       gx=10+gi*gwidth/max(1,gcount-1);
-      gp[]>0 ? (
+      gp[]>0 && !flags[editB*192+gj] ? (
         gy=137+gh*clamp(1-log(gp[]/30)/log(600),0,1);
         gvalid ? gfx_line(goldx,goldy,gx,gy,1);
         gpress && abs(mouse_x-gx)<max(3,gwidth/gcount) && abs(mouse_y-gy)<gd ? (
