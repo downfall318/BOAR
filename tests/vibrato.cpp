@@ -7,7 +7,7 @@ int main(){
  auto c=ysfx_config_new();ysfx_register_builtin_audio_formats(c);
  ysfx_set_data_root(c,"./Data/");
  for(int detail=0;detail<2;detail++){
-  auto f=ysfx_new(c);assert(ysfx_load_file(f,"BOAR.jsfx",0)&&ysfx_compile(f,0));
+  auto f=ysfx_new(c);assert(ysfx_load_file(f,"BOAR + Strex.jsfx",0)&&ysfx_compile(f,0));
   ysfx_set_sample_rate(f,48000);ysfx_init(f);
   auto set=[&](int i,double n){ysfx_slider_set_value(f,i-1,n);};
   auto block=[&](){float x[240]={},y[240]={};float* io[]={x,y};
