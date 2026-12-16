@@ -7,7 +7,7 @@ import shared/excitation.jsfx-inc
 
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,10,1{Idle,Analyze A,Reserved,Clear ringing and MIDI,Analyze B,Remove B,Reserved,Super setup A,Load excitation WAV,MUTE ALL,Resume audio}>Action
+slider2:0<0,10,1{Idle,Analyze A,Reserved,Clear ringing and MIDI,Analyze B,Remove B,Reserved,Super setup A,Reserved,MUTE ALL,Resume audio}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -817,7 +817,6 @@ function padOpenSource()(
 function runControlAction()(
   slider2==9 ? (killPending=1;mutedAll=1;);
   slider2==10 ? mutedAll=0;
-  slider2==8 ? (busy ? xerror=3 : loadexc(padOpenSource()););
   slider2==7 ? (
     slider58=1;slider59=2*floor(slider59/2);slider3=0;slider4=0;slider5=1;slider6=0;
     slider7=0;slider8=100;slider15=3;slider16=0;slider24=0;
@@ -1754,7 +1753,7 @@ function ctrlChoice(id,x,y,w,title,last,def,choices) local(v,tx,tw)(
 function ctrlItem(id,index) local(x,y,w,col,row)(
   col=floor(index/ctrlRows);row=index%ctrlRows;
   w=(gfx_w-20)/ctrlCols-6;x=10+col*(w+6);y=30+row*22;
-  id==2 ? ctrlChoice(id,x,y,w,"Action",8,0,"Idle|Analyze A|Clear ringing and MIDI|Analyze B|Remove B|Super setup A|Load excitation WAV|MUTE ALL|Resume audio") :
+  id==2 ? ctrlChoice(id,x,y,w,"Action",7,0,"Idle|Analyze A|Clear ringing and MIDI|Analyze B|Remove B|Super setup A|MUTE ALL|Resume audio") :
   id==3 ? ctrlChoice(id,x,y,w,"Transport",3,0,"Free loop|Manual position|Project loop|Free ping-pong") :
   id==4 ? ctrlNum(id,x,y,w,"Position / offset (%)",0,100,0.01,0) :
   id==5 ? ctrlNum(id,x,y,w,"Rate",-4,4,0.001,0.08) :
@@ -2540,7 +2539,7 @@ ctrlPanelH ? (
   button(305,3,270,#pfWavText,pfToken && pfOp==3) ? (pfRequest(3);gpress=0;);
   ink(0.43,0.65,0.61);dropdownChevron(560,14);
   slider37==0 ? (
-    button(580,3,108,"Run action",ctrlAction!=0) && ctrlAction!=0 ? (ctrlSet(2,ctrlAction+(ctrlAction>=2)+(ctrlAction>=5));ctrlAction=0;);
+    button(580,3,108,"Run action",ctrlAction!=0) && ctrlAction!=0 ? (ctrlSet(2,ctrlAction+(ctrlAction>=2)+(ctrlAction>=5)+(ctrlAction>=6));ctrlAction=0;);
   );
   button(gfx_w-118,3,108,"Collapse",0) ? (ctrlCollapsed=1;ctrlMenu=ctrlEdit=0;showControls(););
   slider37==0 ? (
