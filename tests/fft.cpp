@@ -1,6 +1,7 @@
 // Integration regression: run fft_fixture.py first. Requires compiled ysfx.
 #include <ysfx.h>
 #include <cassert>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -29,7 +30,7 @@ int main(){
   auto var=[&](const char* n)->double&{auto p=ysfx_find_var(f,n);assert(p);return *p;};
   auto set=[&](int id,double v){ysfx_slider_set_value(f,id-1,v);};
   auto block=[&](){float x[256]={},y[256]={};float* io[]={x,y};ysfx_process_float(f,io,io,2,2,256);for(int i=0;i<256;i++)assert(std::isfinite(x[i])&&std::isfinite(y[i]));};
-  auto analyze=[&](int mode,int bank){set(58,mode);var("testDrop")=bank;block();for(int i=0;i<2000&&var("busy");i++)block();assert(!var("busy")&&var("status")==1);};
+  auto analyze=[&](int mode,int bank){set(58,mode);var("testDrop")=bank;block();for(int i=0;i<10000&&var("busy");i++)block();assert(!var("busy")&&var("status")==1);};
   auto check=[&](){var("testProbe")=1;block();assert(var("frames")==200);
     printf("f %.2f / %.2f; Q %.2f / %.2f; energy %.5g -> %.5g\n",var("testA"),var("testB"),var("testQA"),var("testQB"),var("testEnergy"),var("testTail"));
     assert(var("testA")>0&&var("testB")>0); // anti-phase stereo must survive
@@ -48,5 +49,14 @@ int main(){
   ysfx_state_free(state);
   analyze(0,1);assert(var("frames")==200);
   analyze(3,1);assert(var("frames")==200);
+  // Body estimate must fall back on non-harmonic material and finish an
+  // actual forward render, with finite output in all diagnostic modes.
+  analyze(4,1);
+  assert(var("diagLen")==48000&&var("rcWrite")==var("diagLen"));
+  assert(var("diagSrcE")>0&&var("rcExcE")>0&&std::isfinite(var("diagResE")));
+  printf("Body reconstruction error: %.2f dB\\n",
+      10*std::log10(std::max(1e-12,var("diagResE")/var("diagSrcE"))));
+  for(int mode=3;mode<=6;mode++){set(60,mode);block();}
+  set(60,0);
   ysfx_free(f);ysfx_config_free(c);std::remove(tmp);puts("PASS");
 }
