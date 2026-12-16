@@ -23,6 +23,8 @@ python tests/dual_pole_reference.py
 python tests/body_reference.py
 python tests/response_reference.py
 python tests/body_motion_reference.py
+python tests/pole_motion_reference.py
+python tests/coupling_reference.py
 lua tests/add_envelope.lua
 ```
 
