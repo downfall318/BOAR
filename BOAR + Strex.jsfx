@@ -458,7 +458,7 @@ liveList=8200; curve=6000;
 aq=9800000; aqWork=9800200; anFFT=9830400; anMag=9896000;
 anPhase=9913000; anPrev=9963000; anSide=10013000;
 anTrack=10064000; anCand=10066000; anCost=10067000; anMatch=10067100;
-anRank=10067200; anRow=10067400; anBroad=10067800; anMask=10068000;
+anRank=10067200; anRow=10067400; anBroad=10067800; anMask=10080000;
 // Per-frame measured Q, independent from all editor lanes; scratch and A/B banks.
 qMap=10485760;qWork=11010048;anMeta=10070000;diagMeta=10070400;diagTempMeta=10070800;
 // Each diagnostic bank holds 262144 stereo source + stereo projection frames.
