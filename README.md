@@ -2,7 +2,7 @@
 
 **Bank Of Automated Resonators + polyphonic Strex instrument for REAPER.** This branch consolidates BOAR and the latest Strex Pads implementation into a single primary effect, supporting MIDI instruments, audio processing, and hybrid setups. Both 64-slot resonator banks process the same excitation independently. Strex provides eight polyphonic dual-string voices, drive and amplitude envelopes, pad diffusion, sympathetic resonance and bridge feedback.
 
-[Download candidate ZIP](https://github.com/downfall318/BOAR/archive/refs/heads/candidate.zip) · [Install](#installation) · [Routing](#routing) · [Import a WAV](#import-a-wav) · [Automation](#automation-setup) · [Live pairing](#live-pairing)
+[Download FFT branch ZIP](https://github.com/downfall318/BOAR/archive/refs/heads/fft.zip) · [Install](#installation) · [Routing](#routing) · [Import a WAV](#import-a-wav) · [Automation](#automation-setup) · [Live pairing](#live-pairing)
 
 ## Installation
 
@@ -116,7 +116,7 @@ Bridge return and Sympathetic start at zero. Matrix amount starts at 0.50 with n
 ## Shape the sound
 
 - **Amp** has two independent ADSRs per voice. Amp shapes the audible level and Drive shapes the force sustaining both strings. A short Drive release with a long Amp release lets the string decay on its own. Noise controls the filtered random component alongside a periodic drive. Brightness changes filtering and high-frequency damping.
-- **Strings** sets the second string's ratio and cent offset. The buttons select exact ratios. Detune stacks with the ratio. Drift moves the two pitches independently. Width goes from mono to separated strings before diffusion. Overtones changes the harmonic drive. String sustain controls loop losses. Body sustain multiplies BOAR's base Q by 1 to 8 before its limits.
+- **Strings** sets the second string's ratio and cent offset. The buttons select exact ratios. Detune stacks with the ratio. Drift moves the two pitches independently. Width goes from mono to separated strings before diffusion. Overtones changes the harmonic drive. String sustain controls loop losses. Body sustain scales BOAR's base Q; for analyzed banks the factory setting is neutral.
 - **Pad space** controls a stereo four-delay diffusion network. Space decay sets approximate decay time. **Freeze tail** holds energy in this network and in currently ringing Modal and Coupled slots. Engage it after a chord, then release the keys. New direct notes still play. Unfreeze to feed those paths again. Moving maps, mutes and crossfade can change the audible frozen sound. Freeze is temporary. MUTE ALL clears the tail.
 - **Body only** isolates the processed output. Create a manual bank under Tuning or drop a WAV. Try filtering the pad through a sustained vowel, metal bowl or bell. Switch to Mix and adjust Wet. Pads drive one shared BOAR body in stereo. Enable Strex to BOAR under Routing for bidirectional bridge coupling.
 - Eight notes share 16 fractional-delay string loops. A new note reuses the same key, then prefers idle voices, quiet releases and finally the oldest held note. Very low pitches are limited by 16,380 samples per loop. The pitch wheel, expression (CC11) and sustain pedal (CC64) are shared across accepted channels. Use the Strings page for bend range. Leave BOAR MIDI modulation off unless the body should also follow MIDI.
@@ -124,22 +124,39 @@ Bridge return and Sympathetic start at zero. Matrix amount starts at 0.50 with n
 
 ## Import a WAV
 
+The `fft` branch replaces the previous analyzer. Re-import WAVs into a fresh instance; old project/map compatibility is not supported by this branch.
+
 A map supplies changing frequencies and strengths, while an exciter supplies audio. In **Controls → Play and import**, set Analysis for next import and Drop destination and link. Drop a WAV onto the editor to analyze the selected bank, or click the themed Source WAV field (requires the file helper), select **Analyze A** or **Analyze B** under Action, then **Run action**. Analysis advances during processing. Save the current maps first. Loading A resets shared mode controls and pairings; loading B replaces B and its own curves. Dropping on Excitation loads an audio loop instead. Select the audible bank with Crossfade A to B; Edit A/B alone does not change the mix.
 
 For live track excitation, enable FX to BOAR; for Strex excitation, enable MIDI play and Strex to BOAR. Use BOAR wet and the Wet level. **Map tones** are reference tones, not the processed source.
+
+### Analysis modes
+
+| Mode | Use |
+|---|---|
+| Hybrid (default) | Up to 48 narrow tracks plus 16 broad residual bands; useful for complex material. |
+| Modal | Up to 64 prominent narrow modes, with damping inferred from stable decay or spectral width. Best with isolated strikes and free-decaying tails. |
+| Spectral envelope | 16 broad logarithmic bands with fixed low Q; useful for vocal or wind coloration. |
+| Spectral motion | Up to 64 moving spectral peaks with phase-assisted tracking and a nominal Q of 60. Best for creative motion. |
+
+Analysis uses approximately 170, 43 and 11 ms Hann windows below 400 Hz, from 400–3000 Hz and above 3000 Hz respectively; FFT sizes adapt to source sample rate. Frame spacing starts at 5 ms and increases to keep a maximum of 4096 frames. Mono and stereo are supported; stereo magnitude is energy-combined rather than downmixed. Phase estimates are used only when sufficiently consistent with the interpolated peak.
+
+Tracks are matched by predicted pitch and level, with competing matches resolved by cost and short gaps repaired. After the scan, modes are ranked by integrated energy, persistence and prominence, with weak tracks rejected and the first modes selected to represent approximately 99% of the retained score (minimum four where available). Spectral motion retains all detected ranked slots. Hybrid broadband estimation is a spectral-floor approximation, not exact residual subtraction. Modal damping is estimated once per slot from a sufficiently sustained falling amplitude run, with a window-corrected bandwidth estimate as fallback. Reused tracks can share one Q estimate. No arbitrary source recording uniquely determines a physical impulse response; the analyzer is not blind deconvolution.
+
+Q is measured independently of the drawn Q lane and saved with the project. Sharpness 60 and the default Body sustain leave measured Q unchanged; other settings scale it. The original pitch, gain and Q editing lanes remain additive adjustments. Imported resonator slots are ordered by importance rather than by initial frequency.
 
 ## Mix and sample dynamics
 
 Under **Levels and transitions**, set **Dry** and **Wet** independently from 0 to 100%. Negative Dry (−1) follows 100% minus Wet for the original crossfade. Check Dry when reopening older projects because some may recall reserved parameter 63 as zero. Audition bypasses both levels for full wet monitoring.
 
-Analysis already measures each peak over time. Choose **Resonators → Balance → Absolute** and **Strength contrast 1** to follow those amplitudes relative to the strongest peak in each map. This measures spectral level, including the original excitation. It cannot isolate the physical gain of a resonator from a single recording.
+For imported maps, **Relative** uses one bank-wide peak energy reference, retaining quiet sections and decay instead of renormalizing every frame. **Absolute** uses recorded spectral amplitude; **Uniform** equalizes present modes. Keep Strength contrast at 1 to preserve the extracted envelope. These are estimates of spectral level, not calibrated physical transfer-function gain.
 
 ## Edit the sound
 
 - **Map** shows original frequency tracks on a log scale. Click a line or one of the 64 numbered slots across four pages. The orange line follows the selected slot on the displayed source.
 - Drag the five horizontal controls for level, rate multiplier, cycle offset, Q multiplier and transposition. Right-click a control for its default. Try Rate × −1 for contrary motion or 0 for a fixed slot. The global Modes setting enables the first N slots.
 - **Pitch**, **Gain** and **Q** let you draw per-slot offsets across sample time. Center is neutral. In Offset st mode, Pitch spans ±24 semitones, gain ±24 dB, Q ±4 octaves. Blue shows the source level. Right-click the graph to clear that curve. Reset clears all edits for the selected slot.
-- **Relative** normalizes the active weight vector before individual gain edits. **Absolute** retains the source envelope relative to the loudest peak. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
+- **Relative** normalizes imported maps once across the whole bank (manual banks retain active-vector normalization). **Absolute** uses recorded spectral amplitudes for imported maps. **Uniform** equalizes present peaks. Contrast exaggerates differences above 1. Spread expands frequency spacing around 440 Hz.
 - **Crossfade** under Large jumps feeds the outgoing and incoming filters from the live exciter and fades between them over 5–3000 ms. Further jumps during the fade retarget the incoming filter. One extra voice per mode bounds CPU use. Try 250 ms for abrupt map changes.
 - **Leave ringing tails** lets the previous filter decay on frequency jumps above roughly 1.7 semitones. Each slot keeps one outgoing voice. A later jump can replace it. Glide smooths the active frequency and Q.
 
