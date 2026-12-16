@@ -72,16 +72,46 @@ local function save_preset(path,a)
   local closed,closeerr=f:close()
   if not ok or not closed then error(err or closeerr or "File write failed") end
 end
-local function choose(op)
-  local wav=op==3
-  local initial=R.GetExtState("StrexPadsFiles",wav and "wav" or "preset")
-  if initial=="" then
-    initial=wav and (R.GetResourcePath().."/Data/BOAR/") or (R.GetResourcePath().."/")
+-- The JSFX snapshots its raw stereo excitation into a separate gmem region.
+-- Float WAV preserves the inverse estimate, including samples beyond +/-1.
+local exportBase=131072
+local function save_excitation(path)
+  local frames,rate=get(8),get(9)
+  if not within(frames,1,262144) or frames%1~=0 or not within(rate,8000,192000) or rate%1~=0 then
+    error("Invalid excitation snapshot")
   end
-  local caption=op==1 and "Save BOAR + Strex preset" or op==2 and "Load BOAR + Strex preset" or "Choose source WAV"
+  local dataBytes=frames*8
+  local fmt=string.pack("<I2I2I4I4I2I2I2",3,2,rate,rate*8,8,32,0)
+  local head="RIFF"..string.pack("<I4",50+dataBytes).."WAVEfmt "..string.pack("<I4",#fmt)..fmt..
+    "fact"..string.pack("<I4I4",4,frames).."data"..string.pack("<I4",dataBytes)
+  local f=assert(io.open(path,"wb"))
+  local ok,err=pcall(function()
+    assert(f:write(head))
+    for start=0,2*frames-1,4096 do
+      local chunk={}
+      for i=start,math.min(start+4095,2*frames-1) do
+        local v=R.gmem_read(exportBase+i)
+        if not finite(v) or math.abs(v)>3.4028234e38 then error("Invalid excitation sample") end
+        chunk[#chunk+1]=string.pack("<f",v)
+      end
+      assert(f:write(table.concat(chunk)))
+    end
+  end)
+  local closed,closeerr=f:close()
+  if not ok or not closed then error(err or closeerr or "WAV write failed") end
+end
+local function choose(op)
+  local wav=op==3 or op==4
+  local saving=op==1 or op==4
+  local key=op==4 and "excitation" or wav and "wav" or "preset"
+  local initial=R.GetExtState("StrexPadsFiles",key)
+  if initial=="" then
+    initial=op==4 and (R.GetResourcePath().."/excitation.wav") or wav and (R.GetResourcePath().."/Data/BOAR/") or (R.GetResourcePath().."/")
+  end
+  local caption=op==1 and "Save BOAR + Strex preset" or op==2 and "Load BOAR + Strex preset" or op==4 and "Save excitation WAV" or "Choose source WAV"
   local filter=wav and "WAV audio|*.wav" or "BOAR + Strex preset|*.strexpads"
   local ok,path
-  if op~=1 then
+  if not saving then
     -- Use the established read dialog even on hosts with the newer API.
     ok,path=R.GetUserFileNameForRead(initial,caption,wav and "wav" or "strexpads")
   elseif R.APIExists("GetUserFileName") then
@@ -91,16 +121,17 @@ local function choose(op)
   end
   if not ok or not path or path=="" then return nil end
   if op==1 and path:sub(-#ext):lower()~=ext then path=path..ext end
+  if op==4 and not path:lower():match("%.wav$") then path=path..".wav" end
   if #path>4095 then error("Path is too long") end
   if wav and not path:lower():match("%.wav$") then error("Choose a WAV file") end
-  if op==1 then
+  if saving then
     local existing=io.open(path,"rb")
     if existing then
       existing:close()
-      if R.MB("Replace the existing preset?\n\n"..path,"BOAR + Strex",4)~=6 then return nil end
+      if R.MB("Replace the existing file?\n\n"..path,"BOAR + Strex",4)~=6 then return nil end
     end
   end
-  R.SetExtState("StrexPadsFiles",wav and "wav" or "preset",path,true)
+  R.SetExtState("StrexPadsFiles",key,path,true)
   return path
 end
 local function process(op)
@@ -113,6 +144,7 @@ local function process(op)
     for i,v in ipairs(values) do put(15+i,v) end
   elseif op==3 then
     local f=assert(io.open(path,"rb"));f:close()
+  elseif op==4 then save_excitation(path)
   else error("Unknown request") end
   for i=1,#path do put(511+i,path:byte(i)) end
   put(6,#path)
