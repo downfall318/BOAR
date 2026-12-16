@@ -12,7 +12,7 @@ local function kind(t,i)
   local _,ident = r.TrackFX_GetNamedConfigParm(t,i,"fx_ident")
   local id = ((ident or "").." "..name):lower()
   if id:find("boar excitation extractor",1,true) then return "extract" end
-  if id:find("bank of automated resonators",1,true) or id:find("boar.jsfx",1,true) then return "bank" end
+  if id:find("boar + strex",1,true) or id:find("bank of automated resonators",1,true) or id:find("boar.jsfx",1,true) then return "bank" end
 end
 local function number(t,i,k)
   if k=="bank" then return math.floor(r.TrackFX_GetParam(t,i,58)/2) end
@@ -51,12 +51,12 @@ end
 r.Undo_BeginBlock()
 local created=false
 if not bank then
-  bank=r.TrackFX_AddByName(track,"JS: BOAR - Bank Of Automated Resonators",false,-1)
+  bank=r.TrackFX_AddByName(track,"JS: BOAR + Strex",false,-1)
   created=bank>=0
 end
 if bank<0 then
   r.Undo_EndBlock("BOAR unavailable",-1)
-  return warn("Install BOAR.jsfx and its shared folder, then refresh the FX browser.")
+  return warn("Install BOAR + Strex.jsfx, BOAR Excitation Extractor.jsfx and the shared folder, then refresh the FX browser.")
 end
 if not ext then
   ext=r.TrackFX_AddByName(track,"JS: BOAR Excitation Extractor",false,-1000-(before or bank))
