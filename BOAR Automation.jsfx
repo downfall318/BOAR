@@ -293,6 +293,6 @@ gfx_setfont(1,"Arial",16);
 gfx_set(0.4,0.9,0.8,1);gfx_x=12;gfx_y=10;
 gfx_printf("BOAR Automation     |     %d active lanes",(n-7)/8);
 gfx_set(1,1,1,1);gfx_x=12;gfx_y=40;
-gfx_drawstr("Place directly before BOAR 2.7 in the FX chain.");
+gfx_drawstr("Place directly before BOAR + Strex in the FX chain.");
 gfx_x=12;gfx_y=68;
 gfx_drawstr(wide ? "Select an envelope and run BOAR Wave Menu." : "Limited host. Only slots 1 to 16 are available.");
