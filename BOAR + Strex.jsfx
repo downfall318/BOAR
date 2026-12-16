@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.3.1 FFT robust body import | MIT | downfall318/BOAR
+// v3.4.0 FFT time-varying pole fit | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -479,6 +479,10 @@ bmDelta=14420000;bmGain=14427000;bmCurve=14434000;bmCurveBank=14484000;
 bmInfo=14583000;bmMaxKeys=256;bmCurveStride=49152;bmKeyStride=192;
 // Pitch-independent fallback accumulates normalized band power on the same 24-band grid.
 beEnvFrame=14583100;beEnvStats=14583200;beEnvBins=14583300;
+// Pole fit: log-frequency and log-Q deviations, and reference matrix copy.
+bpF=14584000;bpQ=14584100;bpPrevF=14584200;bpPrevQ=14584300;
+bpBaseH=14585000;bpCol=14590000;bpBest=14590300;bpSum=14590600;
+bpFT=14591000;bpQT=14598000;bpSupport=14605000;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -595,6 +599,7 @@ function startanalysis(handle) local(ch,sr,n)(
         memset(beStats,0,24*4);memset(bePitch,0,128);memset(beProfile,0,24*4);
         beFrames=beVoiced=beNotes=beF0Min=beF0Max=bePrevF0=0;
         bmKeys=bmKey=bmActive=bmMoving=bmMaxDelta=0;
+        bpMoving=bpMaxF=bpMaxQ=bpAccepted=bpPhase=0;
         beFallback=beEnvFrames=0;memset(beEnvStats,0,beBins*2);
         anScan=anPeak=0;anGain=1;
         anMode==4 ? (memset(bmObs,0,49*count);memset(bmPitch,0,128*48););
@@ -1022,9 +1027,11 @@ function fitFinish() local(i,j,k,p,q,best,slot,ss,ff,dd,w,errDB,rawDB,peak)(
   fitRef[5]=sqrt(rawDB/max(1e-8,fitWeight));fitRef[6]=peak;fitRef[7]=fitN;
   // Keep the global fitted response as the prior for all local fits.
   memcpy(bmStatic,fitG,beBins);memcpy(bmPrev,fitG,beBins);
+  memcpy(bpBaseH,fitH,2*fitN*beBins);memset(bpPrevF,0,beBins);memset(bpPrevQ,0,beBins);
   bmKeys=min(bmMaxKeys,max(2,1+ceil((count-1)*hop/(rate_in*0.12))));
   bmKey=0;bmActive=0;bmMoving=0;bmMaxDelta=0;bmErr=0;bmErrWeight=0;
   memset(bmGain,0,bmKeys*beBins);memset(bmDelta,0,bmKeys*beBins);
+  memset(bpFT,0,bmKeys*beBins);memset(bpQT,0,bmKeys*beBins);
   anStage=8;
 );
 function fitIterate() local(i,j,accepted,nextErr,g,delta,tries)(
@@ -1103,15 +1110,84 @@ function bmPrepare() local(center,radius,lo,hi,r,i,j,ob,pp,w,d,tw,td,den,avg,con
     j+1>=0 && j+1<beBins ? d+=frac*bmDelta[beBins*bmKey+j+1];
     p[1]=q[1]*exp(d);k+=1;
   );
+  // Reset reference poles for every key. Missing data cannot inherit a
+  // previous key's motion. Retain confidence for the pole search.
+  memcpy(fitH,bpBaseH,2*fitN*beBins);memset(bpF,0,beBins);memset(bpQ,0,beBins);
+  i=0;loop(beBins,bpSupport[i]=bmLocal[2*i];i+=1;);
+  bpPhase=0;bpKeyChanged=0;bpSlot=0;bpSweep=0;
   memcpy(fitG,bmStatic,beBins);
   bmRidge=max(0.0001,0.015*fitNorm/beBins);
   bmTemporal=bmRidge*0.5;bmActive=1;
   fitErr=fitEval(fitG,0,0);fitStep=1/max(1e-8,fitNorm);bmIter=0;
 );
-function bmStore() local(i,k,p,q,d,w,e)(
+// Coordinate descent on a single pole's frequency and damping. At a key
+// the filter is H(z)=g*centerGain*(1/(1-p/z)+1/(1-conj(p)/z))/2.
+// The complex sum is cached, so a trial only evaluates one column.
+function bpCache() local(k,i,h,zr,zi)(
+  k=0;loop(fitN,
+    h=fitH+2*beBins*k;zr=zi=0;i=0;
+    loop(beBins,zr+=h[2*i]*fitG[i];zi+=h[2*i+1]*fitG[i];i+=1;);
+    bpSum[2*k]=zr;bpSum[2*k+1]=zi;k+=1;
+  );
+);
+function bpCost(i,lf,lq) local(k,h,p,a,r,norm,w,zr,zi,d,e,pen,g,cf)(
+  p=beProfile+4*i;g=fitG[i];
+  a=2*$pi*p[2]*exp(lf)/srate;r=exp(-a/(2*p[3]*exp(lq)));
+  norm=modalCenterGain(a,r);e=0;k=0;
+  loop(fitN,
+    p=fitT+4*k;h=fitH+2*(beBins*k+i);w=2*$pi*p[]/srate;
+    fitModal(a,r,w);
+    bpCol[2*k]=norm*fitRe;bpCol[2*k+1]=norm*fitIm;
+    zr=bpSum[2*k]+g*(bpCol[2*k]-h[]);
+    zi=bpSum[2*k+1]+g*(bpCol[2*k+1]-h[1]);
+    d=sqrt(zr*zr+zi*zi)-p[1];e+=p[2]*d*d;k+=1;
+  );
+  // Stronger priors at low support. Frequency uses a log step, Q a
+  // dimensionless log step; scaling makes their priors comparable.
+  cf=max(0.12,bpSupport[i]);
+  pen=0.015*fitNorm/beBins/cf;
+  e+pen*(sqr(lf/0.075)+0.35*sqr(lq/0.405)
+    +0.35*sqr((lf-bpPrevF[i])/0.075)+0.12*sqr((lq-bpPrevQ[i])/0.405));
+);
+function bpSearch(i) local(lf,lq,bf,bq,best,base,cost,trial,ff,qq,df,dq,k,h,g,limF,limQ,cf)(
+  cf=bpSupport[i];
+  // A single local band or weak mode cannot determine pole position/width.
+  // Require nearby repeated-pitch evidence on BOTH sides for pole fitting.
+  i>0 && i<beBins-1 && cf>0.22 && bpSupport[i-1]>0.12 && bpSupport[i+1]>0.12 &&
+    fitG[i]>0.025 && beProfile[4*i+1]>0 && beProfile[4*i+2]<0.40*srate ? (
+    lf=bpF[i];lq=bpQ[i];bf=lf;bq=lq;
+    limF=0.075;limQ=0.4054651081;
+    df=bpSweep==0 ? 0.035 : 0.0175;dq=bpSweep==0 ? 0.20 : 0.10;
+    base=bpCost(i,lf,lq);best=base;
+    trial=0;loop(4,
+      ff=clamp(lf+(trial==0 ? df : trial==1 ? -df : 0),-limF,limF);
+      qq=clamp(lq+(trial==2 ? dq : trial==3 ? -dq : 0),-limQ,limQ);
+      cost=bpCost(i,ff,qq);
+      cost<best-0.0000005 ? (
+        best=cost;bf=ff;bq=qq;memcpy(bpBest,bpCol,2*fitN);
+      );trial+=1;
+    );
+    best<base-0.0000005 ? (
+      g=fitG[i];k=0;loop(fitN,
+        h=fitH+2*(beBins*k+i);
+        bpSum[2*k]+=g*(bpBest[2*k]-h[]);
+        bpSum[2*k+1]+=g*(bpBest[2*k+1]-h[1]);
+        h[]=bpBest[2*k];h[1]=bpBest[2*k+1];k+=1;
+      );
+      bpF[i]=bf;bpQ[i]=bq;bpAccepted+=1;bpKeyChanged=1;
+    );
+  );
+);
+function bmStore() local(i,k,p,q,d,w,e,lf,lq,keyMotion)(
   fitEval(fitG,0,1);
   memcpy(bmGain+beBins*bmKey,fitG,beBins);
   memcpy(bmPrev,fitG,beBins);
+  memcpy(bpFT+beBins*bmKey,bpF,beBins);memcpy(bpQT+beBins*bmKey,bpQ,beBins);
+  memcpy(bpPrevF,bpF,beBins);memcpy(bpPrevQ,bpQ,beBins);
+  keyMotion=0;i=0;loop(beBins,
+    lf=abs(bpF[i]);lq=abs(bpQ[i]);bpMaxF=max(bpMaxF,lf);bpMaxQ=max(bpMaxQ,lq);
+    lf>0.0001 || lq>0.0001 ? keyMotion=1;i+=1;
+  );bpMoving+=keyMotion;
   k=0;loop(fitN,
     p=fitT+4*k;q=bmCurve+bmKey*bmKeyStride+2*k;
     q[]=p[1];q[1]=p[3];w=p[2];
@@ -1138,7 +1214,11 @@ function bmFitStep() local(i,accepted,tries,nextErr,d,low,high)(
     tries+=1;
   );
   bmIter+=1;
-  bmIter>=18 || !accepted || (bmIter>=6 && d<1e-8) ? bmStore();
+  bmIter>=(bpPhase==2 ? 12 : 18) || !accepted || (bmIter>=6 && d<1e-8) ? (
+    bpPhase==0 ? (
+      bpCache();bpPhase=1;bpSlot=0;bpSweep=0;
+    ) : bmStore();
+  );
 );
 function bmFinish() local(i,j,k,p,q,best,slot,top)(
   // Sort once across the entire timeline. A resonance never changes identity.
@@ -1164,7 +1244,21 @@ function bmNext()(
       bmLocalMotion<=0.005 ? (memcpy(fitG,bmStatic,beBins);bmStore(););
     ) : (
       // Bounded work per audio block, no optimizer in @sample.
-      loop(2,bmActive ? bmFitStep(););
+      bpPhase==1 ? (
+        loop(2,
+          bpSlot<beBins ? (bpSearch(bpSlot);bpSlot+=1;);
+        );
+        bpSlot>=beBins ? (
+          bpSweep+=1;bpSlot=0;
+          bpSweep>=2 ? (
+            bpKeyChanged ? (
+              // Refit strengths after moving poles, then save the response.
+              bpPhase=2;bmIter=0;fitErr=fitEval(fitG,0,0);
+              fitStep=0.5/max(1e-8,fitNorm);
+            ) : bmStore();
+          );
+        );
+      ) : loop(2,bmActive && bpPhase!=1 ? bmFitStep(););
     );
   );
 );
@@ -1211,16 +1305,19 @@ function beFinish() local(i,j,k,p,q,w,den,v,lo,hi,supported,mu,var,conf,gain,bas
     beFloor=base;fitStart();
   );
 );
-function beRenderRow() local(i,j,p,q,e,g,k,z)(
-  // Fixed pole locations; interpolate calibrated gains between keyframes.
+function beRenderRow() local(i,j,p,q,e,g,k,z,lf,lq)(
+  // Interpolate positive gains and log pole parameters between keyframes.
   z=row*(bmKeys-1)/max(1,count-1);k=min(bmKeys-2,floor(z));z-=k;
   p=work+320*row;memset(p,0,320);e=0;i=0;
   loop(64,
     j=anRank[i];j>=0 ? (
       q=beProfile+4*j;g=bmGain[beBins*k+j]+z*(bmGain[beBins*(k+1)+j]-bmGain[beBins*k+j]);
-      p[5*i]=q[2];p[5*i+1]=g;e+=g*g;
-    );
-    qWork[64*row+i]=anMatch[i];i+=1;
+      lf=bpFT[beBins*k+j]+z*(bpFT[beBins*(k+1)+j]-bpFT[beBins*k+j]);
+      lq=bpQT[beBins*k+j]+z*(bpQT[beBins*(k+1)+j]-bpQT[beBins*k+j]);
+      p[5*i]=q[2]*exp(lf);p[5*i+1]=g;e+=g*g;
+      qWork[64*row+i]=anMatch[i]*exp(lq);
+    ) : qWork[64*row+i]=0;
+    i+=1;
   );
   highest=max(highest,sqrt(e));centerRow(p);row+=1;
   row>=count;
@@ -1554,6 +1651,8 @@ function publishAnalysis()(
       bmInfo[8*targetB]=bmKeys;bmInfo[8*targetB+1]=bmMoving;
       bmInfo[8*targetB+2]=8.685889638*bmMaxDelta;
       bmInfo[8*targetB+3]=sqrt(bmErr/max(1e-8,bmErrWeight));
+      bmInfo[8*targetB+4]=bpMoving;bmInfo[8*targetB+5]=1200*bpMaxF/log(2);
+      bmInfo[8*targetB+6]=exp(bpMaxQ);bmInfo[8*targetB+7]=bpAccepted;
       beBank[8*targetB]=1;beBank[8*targetB+1]=beVoiced;
       beBank[8*targetB+2]=beNotes;beBank[8*targetB+3]=beF0Min;
       beBank[8*targetB+4]=beF0Max;beBank[8*targetB+5]=beFrames;
@@ -3390,14 +3489,14 @@ lane==8 ? (
   gbaseQ=aq[64*editB+gtrack];gmeasQ=qMap[262144*editB+64*clamp(floor(gpos*(gcount-1)),0,gcount-1)+gtrack];
   gbaseQ>0 ? (
     sprintf(#analysisInfo,"%s%02d  %.1f Hz  Q %.1f / %.1f  T60 %.0f ms  %s  coverage %.0f%%",
-      editB ? "B" : "A",gtrack+1,centers[64*editB+gtrack],gbaseQ,gmeasQ,
+      editB ? "B" : "A",gtrack+1,gmap[320*clamp(floor(gpos*(gcount-1)),0,gcount-1)+5*gtrack],gbaseQ,gmeasQ,
       1000*6.907755*gmeasQ/($pi*max(1,centers[64*editB+gtrack])),
       gmeta[]==7 ? "Body band" : gmeta[]==6 ? "Dual pole" : gmeta[]==5 ? "Pole fit" : gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
     
   ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
   gfFit[] ? (
     beBank[8*editB+6] ? sprintf(#diagText,"Spectral fallback (no reliable pitch lattice) / %.2f dB fit RMS",gfFit[4]) :
-    gMotion[0]>=2 ? sprintf(#diagText,"Body motion: %d/%d keys / %.1f dB max change / %.2f dB fit RMS",gMotion[1],gMotion[],gMotion[2],gMotion[3]) :
+    gMotion[0]>=2 ? sprintf(#diagText,"Motion %d/%d keys / poles %d / %.0f cents max / Q x%.2f / %.2f dB RMS",gMotion[1],gMotion[],gMotion[4],gMotion[5],max(1,gMotion[6]),gMotion[3]) :
     sprintf(#diagText,"Reference fit RMS %.2f dB (initial %.2f dB) / %d pitches / %.0f-%.0f Hz F0",gfFit[4],gfFit[5],beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4]);
     label(10,gh+161,#diagText);
   ) : diagInfo[4*editB]>0 ? (
@@ -3703,7 +3802,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.3.1");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.4.0");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
@@ -3723,7 +3822,7 @@ importOpen ? (
     impM+=1;
   );
   ink(0.59,0.66,0.68);
-  label(ix+14,iy+240,slider58==4 ? "Body coloration and slow motion; use several notes." :
+  label(ix+14,iy+240,slider58==4 ? "Body coloration and pole motion; repeat pitches." :
     slider58==0 ? "Tracked peaks plus broadband texture." :
     slider58==1 ? "Narrow tracked resonances." :
     slider58==2 ? "Broad spectral energy bands." : "Creative moving spectral peaks.");
