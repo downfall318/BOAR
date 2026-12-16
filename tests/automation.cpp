@@ -8,9 +8,10 @@ int main(){
    auto f=ysfx_new(c);assert(ysfx_load_file(f,file,0)&&ysfx_compile(f,0));
    ysfx_init(f);return f;
  };
- auto a=load("BOAR Automation.jsfx"),b=load("BOAR.jsfx");
+ auto a=load("BOAR Automation.jsfx"),b=load("BOAR + Strex.jsfx");
  auto set=[&](int i,double v){ysfx_slider_set_value(b,i-1,v);};
- set(3,1);set(15,1);set(9,1);set(2,2);
+ set(3,1);set(15,1);set(9,1);
+ *ysfx_find_var(b,"manualRequest")=1;
  auto run=[&](int morph,bool bypass=false){
    set(28,morph);
    for(int i=0;i<10;i++){
@@ -26,7 +27,7 @@ int main(){
    return *ysfx_find_var(b,"firsthz");
  };
  auto gain=[&](){ double g;ysfx_read_vmem(b,55000+3072+11,&g,1);return g;};
- double x=run(0);set(2,6);double y=run(100);
+ double x=run(0);*ysfx_find_var(b,"manualRequest")=2;double y=run(100);
  double initial=gain();assert(initial>0);
  assert(x>0&&y>0);
  ysfx_slider_set_value(a,0,.75);
