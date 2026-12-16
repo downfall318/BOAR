@@ -294,6 +294,46 @@ function pdPreset(n)(
   n==2 ? (pd[1]=0.35;pd[4]=3;pd[5]=0.1;pd[9]=4;pd[10]=2;pd[11]=1;pd[13]=0.85;pd[14]=0.3;pd[16]=5;pd[18]=0.8;pd[19]=0.12;pd[20]=0.76;);
 );
 !pdReady ? (pdPreset(0);pdReady=1;);
+// Dedicated, project-persistent stereo excitation snapshot. 16000000..16524287.
+pdExcBuf=16000000;pdExcCap=262144;
+!pdExcReady ? (
+  pdExcSource=pdExcKind=pdExcN=pdExcMode=pdExcTrack=0;
+  pdExcRate=pdExcGain=pdExcBlend=1;pdExcPeak=1;pdExcReady=1;
+);
+function pdExcRead(at,ch) local(i,j,f)(
+  at=min(pdExcN-1,max(0,at));i=floor(at);j=min(pdExcN-1,i+1);f=at-i;
+  pdExcBuf[2*i+ch]+f*(pdExcBuf[2*j+ch]-pdExcBuf[2*i+ch]);
+);
+// Each note owns a playhead and a DC-blocker. No sampled audio goes directly to output.
+function pdExcVoice(p) local(at,n,fade,repeatNow,fr,l,r,w,other,inc,hp,edge)(
+  pdExcL=pdExcR=l=r=0;
+  p[49]!=pdExcRevision ? (
+    p[48]=p[50]=p[51]=p[52]=p[53]=0;p[49]=pdExcRevision;
+  );
+  pdExcSource && pdExcN>1 ? (
+    n=pdExcN;at=p[48];fade=max(1,min(floor(n/4),floor(pdExcSR*0.005)));
+    repeatNow=pdExcMode==2 || (pdExcMode==1 && p[1]);
+    at<n ? (
+      l=pdExcRead(at,0);r=pdExcRead(at,1);
+      repeatNow && at>=n-fade ? (
+        other=at-(n-fade);w=other/fade;
+        l=l*(1-w)+pdExcRead(other,0)*w;r=r*(1-w)+pdExcRead(other,1)*w;
+      );
+      edge=min(1,at/max(1,pdExcSR*0.002));
+      !repeatNow ? edge*=min(1,(n-at)/fade);
+      l*=edge/max(0.000000001,pdExcPeak);r*=edge/max(0.000000001,pdExcPeak);
+      inc=pdExcSR/srate*pdExcRate*(pdExcTrack ? p[11]/261.6255653*2^(pdBend/12) : 1);
+      at+=inc;
+      repeatNow && at>=n ? at=fade+(at-n)%max(1,n-fade);
+      p[48]=at;
+    );
+    // Keep static offsets out of high-feedback delay loops.
+    hp=exp(-2*$pi*20/srate);
+    p[52]=l-p[50]+hp*p[52];p[53]=r-p[51]+hp*p[53];
+    p[50]=l;p[51]=r;
+    pdExcL=max(-1,min(1,p[52]));pdExcR=max(-1,min(1,p[53]));
+  );
+);
 function sx_silence()(
   mxSum=mxCount=mxBody=mxReturn=mxSym=mxN=0;
   memset(pv,0,8*64);memset(room,0,4*32768);
@@ -338,7 +378,7 @@ function pdEnv(t,a,d,h)(
 );
 // Smooth, continuous filtered noise excites a tuned loop. A small
 // periodic force stabilizes the perceived root during slow swells.
-function pdString(q,buf,base,env,life,phase,feed,loss) local(hz,len,i,f,y,x,z,force)(
+function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive) local(hz,len,i,f,y,x,z,force,blend,drive)(
   pdTick==0 || !life ? (
     hz=base*2^((pdBend+0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase))))/12);
     len=min(16380,max(5,srate/hz));
@@ -355,7 +395,10 @@ function pdString(q,buf,base,env,life,phase,feed,loss) local(hz,len,i,f,y,x,z,fo
   q[9]+=pdColor*((rand(2)-1)-q[9]);
   // A moving harmonic slope gives the sustained drive upper partials.
   force=sin(q[3])/max(0.05,1+q[11]*q[11]-2*q[11]*cos(q[3]));
-  x=q[5]*z+env*(pd[13]*q[7]*q[9]+(1-q[5])*force);
+  drive=pd[13]*q[7]*q[9]+(1-q[5])*force;
+  blend=pdExcSource && pdExcN>1 ? pdExcBlend : 0;
+  // Use the loop's loss-dependent injection scale, not a parallel sample voice.
+  x=q[5]*z+env*(drive*(1-blend)+blend*0.25*pdExcGain*q[7]*sampleDrive);
   // Replace a fraction of the reflected wave, keeping the loop dissipative.
   loss>0 ? x+=feed-loss*q[5]*z;
   buf[pdWrite]=x;
@@ -380,8 +423,9 @@ function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss)(
     other=(mxSum-0.5*(p[14]+p[15]))/(mxCount-1);
     feed+=mxSym*other/(1+abs(other));loss+=mxSym;
   );
-  u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss);
-  v=pdString(p+32,b+16384,p[11]*pdRatio,e,p[13],p[12]+2.1,feed,loss);
+  pdExcVoice(p);
+  u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss,pdExcL);
+  v=pdString(p+32,b+16384,p[11]*pdRatio,e,p[13],p[12]+2.1,feed,loss,pdExcR);
   p[13]+=1;
   m=0.5*(u+v);u=m+pd[12]*(u-m);v=m+pd[12]*(v-m);
   p[14]=a*u;p[15]=a*v;mxNext+=a*m;padL+=p[14];padR+=p[15];
@@ -491,6 +535,54 @@ acStride=3072;acMetaStride=32;acMax=12;acEnabled=1;
 // Additional stereo reconstruction per bank, independent modal render scratch.
 rcStore=14630000;rcCoeff=15680000;rcState=15680600;rcPairs=15681000;
 rcPaired=15681200;rcInfo=15681300;rcInv=15700000;rcStride=524288;
+// Load/capture is dispatched once from @block; the active buffer is not changed
+// if a file is invalid. The analyzer's scratch is reused only while it is idle.
+function pdExcCommit(kind,n,sr,ptr,ch) local(i,l,r,pk)(
+  pk=0;i=0;
+  loop(n,
+    l=ptr[ch*i];r=ch==2 ? ptr[ch*i+1] : l;
+    pk=max(pk,max(abs(l),abs(r)));
+    i+=1;
+  );
+  pk>0.000000001 ? (
+    i=0;loop(n,
+      pdExcBuf[2*i]=ptr[ch*i];pdExcBuf[2*i+1]=ch==2 ? ptr[ch*i+1] : ptr[ch*i];i+=1;
+    );
+    pdExcN=n;pdExcSR=sr;pdExcPeak=pk;pdExcSource=pdExcKind=kind;
+    pdExcRevision+=1;pdExcResult=1;sliderchange(-1);
+  ) : pdExcResult=-2;
+);
+function pdExcLoad(h) local(ch,sr,n,j,short)(
+  pdExcResult=-1;
+  h>=0 ? (
+    file_riff(h,ch,sr);
+    (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
+      n=min(pdExcCap,floor(file_avail(h)/ch));short=file_avail(h)>n*ch;
+      n>1 ? (
+        j=floor(file_mem(h,audio,n*ch)/ch);
+        j>1 ? (pdExcCommit(3,j,sr,audio,ch);pdExcResult==1 && short ? pdExcResult=2;);
+      );
+    );
+    file_close(h);
+  );
+);
+function pdExcDispatch() local(req,side,n)(
+  req=pdExcRequest;pdExcRequest=0;pdExcResult=0;
+  req==1 ? (pdExcSource=0;pdExcRevision+=1;sliderchange(-1);) :
+  req==4 ? (
+    busy ? pdExcResult=-3 : pdExcLoad(file_open(#pdExcPath));
+  ) : (
+    side=req-2;
+    busy ? pdExcResult=-3 :
+    diagInfo[4*side]>1 && rcInfo[4*side] ? (
+      n=diagInfo[4*side];
+      pdExcCommit(side+1,n,diagInfo[4*side+1],diagStore+4*diagCap*side+2*diagCap,2);
+      pdExcResult==1 && diagInfo[4*side+3] ? pdExcResult=2;
+    ) : pdExcKind==side+1 && pdExcN>1 ? (
+      pdExcSource=pdExcKind;pdExcRevision+=1;pdExcResult=1;sliderchange(-1);
+    ) : pdExcResult=-4;
+  );
+);
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -2103,7 +2195,7 @@ function runControlAction()(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=importOpen=meOpen=meFocus=0; panic(); memset(voices,0,6144);
+  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=importOpen=meOpen=meFocus=pdExcRequest=0; panic(); memset(voices,0,6144);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -2229,6 +2321,25 @@ acVersion==1 ? (file_var(0,acEnabled);file_mem(0,acMeta,2*acMetaStride);file_mem
 memset(acSlew,0,2*acMax);
 // Diagnostic audio is transient; recall the analysis but re-import for A/B listening.
 file_avail(0)>=0 ? (memset(diagInfo,0,8);memset(rcInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
+// Excitation snapshots survive project recall independently of transient diagnostics.
+pdReading ? (
+  pdExcSource=pdExcKind=pdExcN=pdExcMode=pdExcTrack=0;
+  pdExcRate=pdExcGain=pdExcBlend=pdExcPeak=1;pdExcSR=0;pdExcResult=0;
+);
+pdExcVersion=pdReading ? 0 : 1;
+(!pdReading || file_avail(0)>0) ? file_var(0,pdExcVersion);
+pdExcVersion==1 ? (
+  file_var(0,pdExcSource);file_var(0,pdExcKind);file_var(0,pdExcMode);file_var(0,pdExcTrack);
+  file_var(0,pdExcRate);file_var(0,pdExcGain);file_var(0,pdExcBlend);
+  file_var(0,pdExcSR);file_var(0,pdExcPeak);file_var(0,pdExcN);
+  pdExcN=clamp(floor(pdExcN),0,pdExcCap);
+  pdExcN ? file_mem(0,pdExcBuf,2*pdExcN);
+);
+pdExcSource=clamp(floor(pdExcSource),0,3);pdExcKind=clamp(floor(pdExcKind),0,3);
+pdExcMode=clamp(floor(pdExcMode),0,2);pdExcTrack=!!pdExcTrack;
+pdExcRate=clamp(pdExcRate,0.25,4);pdExcGain=clamp(pdExcGain,0,2);pdExcBlend=clamp(pdExcBlend,0,1);
+pdExcN<2 || pdExcSR<8000 || pdExcSR>192000 || pdExcPeak<=0 ? (pdExcSource=pdExcKind=pdExcN=0;);
+pdExcRevision+=1;
 @slider
 showControls();
 runControlAction();
@@ -2270,6 +2381,7 @@ pendingDrop ? (
   startanalysis(file_open(#droppedPath));
   pendingDrop=0;
 );
+pdExcRequest ? pdExcDispatch();
 busy ? analyze();
 step=0;
 playing=play_state==1 || play_state==5;
@@ -3131,6 +3243,7 @@ function pfPoll() local(base,state,i)(
       state>=3 ? (
         state==3 ? (
           pfReadPath(#pfPath);
+          pfOp==5 ? (strcpy(#pdExcPath,#pfPath);pdExcRequest=4;pfStatus("Loading Strex excitation...");) :
           pfOp==4 ? pfStatus("Excitation WAV saved") :
           pfOp==3 ? (strcpy(#pdWav,#pfPath);sliderchange(-1);pfStatus("Source WAV selected");) : (
             pfOp==2 ? (
@@ -3361,7 +3474,7 @@ impClick=impRight=meClick=0;
 meOpen ? (meClick=gpress;gpress=gright=gdrag=0;) :
 importOpen ? (impClick=gpress;impRight=gright;gpress=gright=gdrag=0;);
 !gdown ? (
-  gdrag>=800 || (gdrag>=401 && gdrag<=403) ? sliderchange(-1);
+  gdrag>=800 || (gdrag>=401 && gdrag<=403) || (gdrag>=451 && gdrag<=453) ? sliderchange(-1);
   gdrag=0;pdDrawing ? (pdDrawing=0;sliderchange(-1););
 );
 // Popups own their click; never pass it through to the editor or a slider.
@@ -4018,14 +4131,38 @@ ink(0.43,0.65,0.61);dropdownChevron(233,sxY+13);
 button(248,sxY+2,76,"Load file",pfToken && pfOp==2) ? pfRequest(2);
 button(324,sxY+2,76,"Save file",pfToken && pfOp==1) ? pfRequest(1);
 button(400,sxY+2,110,"Freeze tail",pdFreeze) ? pdFreeze=!pdFreeze;
-button(510,sxY+2,92,"Amp",pdPage==0) ? pdPage=0;
-button(602,sxY+2,99,"Strings",pdPage==1) ? pdPage=1;
+button(510,sxY+2,55,"Amp",pdPage==0) ? pdPage=0;
+button(565,sxY+2,70,"Strings",pdPage==1) ? pdPage=1;
+button(635,sxY+2,66,"Excite",pdPage==3) ? pdPage=3;
 button(701,sxY+2,107,mxOpen ? "Back to edit" : "Matrix",mxOpen) ? (
   mxOpen=!mxOpen;
   mxOpen && !mxVisited ? (mxSource=editB ? 64+partner(selected) : selected;mxTarget=editB;mxVisited=1;);
   mxConfirm=mxPick=pointFocus=0;
 );
-pdPage==2 ? (
+pdPage==3 ? (
+  button(10,sxY+31,108,"Procedural",pdExcSource==0) ? pdExcRequest=1;
+  button(118,sxY+31,100,"Bank A",pdExcSource==1) ? pdExcRequest=2;
+  button(218,sxY+31,100,"Bank B",pdExcSource==2) ? pdExcRequest=3;
+  button(318,sxY+31,126,"Load WAV...",pdExcSource==3 || (pfToken && pfOp==5)) ? pfRequest(5);
+  ink(0.60,0.68,0.69);
+  pdExcSource && pdExcN>1 ? sprintf(#pdExcInfo,"%.2f s  /  %d Hz  /  %s",pdExcN/pdExcSR,pdExcSR,pdExcResult==2 ? "partial" : "snapshot") :
+    strcpy(#pdExcInfo,"Procedural string drive");
+  label(450,sxY+35,#pdExcInfo);
+  button(10,sxY+60,97,"One-shot",pdExcMode==0) ? (pdExcMode=0;sliderchange(-1););
+  button(107,sxY+60,97,"Sustain",pdExcMode==1) ? (pdExcMode=1;sliderchange(-1););
+  button(204,sxY+60,97,"Loop",pdExcMode==2) ? (pdExcMode=2;sliderchange(-1););
+  // Numeric controls use a small reserved local scratch block for the standard strips.
+  pdExcUI=9175800;pdExcUI[]=pdExcBlend;pdExcUI[1]=pdExcRate;pdExcUI[2]=pdExcGain;
+  strip(451,310,sxY+60,245,"Blend",pdExcUI,0,1);
+  strip(452,560,sxY+60,245,"Drive gain",pdExcUI+2,0,2);
+  strip(453,10,sxY+89,245,"Rate x",pdExcUI+1,0.25,4);
+  button(260,sxY+89,145,pdExcTrack ? "Pitch-relative" : "Fixed rate",pdExcTrack) ? (pdExcTrack=!pdExcTrack;sliderchange(-1););
+  pdExcBlend=pdExcUI[];pdExcRate=pdExcUI[1];pdExcGain=pdExcUI[2];
+  ink(0.60,0.68,0.69);
+  label(415,sxY+94,pdExcResult==-4 ? "Analyze bank with Body estimate first" :
+    pdExcResult==-3 ? "Finish analysis first" : pdExcResult==-2 ? "Excitation is silent" :
+    pdExcResult==-1 ? "Could not read WAV" : "Drive enters the string loops only");
+) : pdPage==2 ? (
   button(10,sxY+31,sxW,routeMidi ? "MIDI play: ON" : "MIDI play: OFF",routeMidi) ? (routeMidi=!routeMidi;sliderchange(-1););
   button(10+sxW,sxY+31,sxW,routeMidiThru ? "MIDI thru: ON" : "MIDI thru: OFF",routeMidiThru) ? (routeMidiThru=!routeMidiThru;sliderchange(-1););
   button(10+2*sxW,sxY+31,sxW,routeFx ? "FX to BOAR: ON" : "FX to BOAR: OFF",routeFx) ? (routeFx=!routeFx;sliderchange(-1););
