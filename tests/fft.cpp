@@ -16,9 +16,9 @@ int main(){
   assert(wav.find('"')==std::string::npos);
   code.insert(pos+7,
     "testDrop ? (strcpy(#droppedPath,\""+wav+"\");pendingDrop=testDrop;testDrop=0;);\n"
-    "testProbe ? (testProbe=0;testA=testB=testQA=testQB=testEnergy=testTail=0;"
+    "testProbe ? (testProbe=0;testA=testB=testQA=testQB=testEnergy=testTail=testQStart=testQEnd=0;"
     "testI=0;loop(64,testF=centers[testI];"
-    "abs(testF-150)<8 ? (testA=testF;testQA=aq[testI];);"
+    "abs(testF-150)<8 ? (testA=testF;testQA=aq[testI];testQStart=qMap[30*64+testI];testQEnd=qMap[150*64+testI];);"
     "abs(testF-700)<15 ? (testB=testF;testQB=aq[testI];);"
     "testEnergy+=sqr(active[320*30+5*testI+1]/peak);"
     "testTail+=sqr(active[320*150+5*testI+1]/peak);testI+=1;););\n");
@@ -36,9 +36,13 @@ int main(){
     assert(var("testQA")>30&&var("testQA")<100); // pi*150/8 = 58.9
     assert(var("testQB")>65&&var("testQB")<210); // pi*700/18 = 122.2
     assert(var("testEnergy")>0.0001&&var("testTail")<var("testEnergy")*.01);
+    assert(var("testQStart")>0&&var("testQEnd")>0);
   };
   analyze(1,1);check();
+  assert(var("diagLen")==48000&&var("diagResE")<var("diagSrcE")*.5);
+  for(int mode=3;mode<=5;mode++){set(60,mode);block();}set(60,0);
   analyze(2,2);assert(var("bframes")==200);check();
+  assert(std::abs(var("diagResE")/var("diagSrcE")-1)<1e-6);
   auto state=ysfx_save_state(f);assert(state);ysfx_free(f);f=make();
   assert(ysfx_load_state(f,state));block();check();assert(var("bframes")==200);
   ysfx_state_free(state);
