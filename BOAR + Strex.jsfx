@@ -3091,20 +3091,28 @@ function pfReadPath(dst) local(i,n)(
   strcpy(dst,"");i=0;n=min(4095,max(0,floor(gmem[65536+6])));
   loop(n,str_setchar(dst,i,gmem[65536+512+i]);i+=1;);
 );
-function pfRequest(op) local(i,base)(
+function pfRequest(op) local(i,base,n,ptr)(
   base=65536;
   pfToken ? (
     gmem[base+2]==pfToken && gmem[base]==1 ? (
       // Cancel an unclaimed request by clicking the same field again.
       pfOp==op ? (gmem[base]=0;pfToken=0;pfStatus("File request canceled");) : pfStatus("Another file request is open");
     ) : pfStatus("File dialog open");
-  ) : gmem[base]!=0 ? pfStatus("Another file request is open") : (
+  ) : gmem[base]!=0 ? pfStatus("Another file request is open") :
+  op==4 && (busy || pendingDrop || manualRequest || !diagInfo[4*editB] || !rcInfo[4*editB]) ?
+    pfStatus("Analyze with Body estimate first") : (
     gmem[base+5]+=1;pfToken=gmem[base+5];pfOp=op;
     gmem[base+2]=pfToken;gmem[base+3]=op;gmem[base+4]=time_precise();
     op==1 ? (
       i=0;loop(20,gmem[base+16+i]=pd[i+1];i+=1;);
       gmem[base+36]=slider64;
       i=0;loop(260,gmem[base+37+i]=mxCfg[i];i+=1;);
+    );
+    op==4 ? (
+      // Snapshot before publishing the request; subsequent bank edits cannot alter it.
+      n=floor(diagInfo[4*editB]);ptr=diagStore+4*diagCap*editB+2*diagCap;
+      gmem[base+8]=n;gmem[base+9]=diagInfo[4*editB+1];
+      i=0;loop(2*n,gmem[131072+i]=ptr[i];i+=1;);
     );
     gmem[base+6]=0;gmem[base]=1;
     pfStatus(pfHelperAlive ? "Opening file dialog..." : "Run BOAR + Strex Files.lua");
@@ -3123,6 +3131,7 @@ function pfPoll() local(base,state,i)(
       state>=3 ? (
         state==3 ? (
           pfReadPath(#pfPath);
+          pfOp==4 ? pfStatus("Excitation WAV saved") :
           pfOp==3 ? (strcpy(#pdWav,#pfPath);sliderchange(-1);pfStatus("Source WAV selected");) : (
             pfOp==2 ? (
               i=0;loop(20,pd[i+1]=gmem[base+16+i];i+=1;);
@@ -3812,6 +3821,9 @@ lane==8 ? (
   );
   ink(0.43,0.65,0.61);dropdownChevron(72+gListenW-14,148);
   ink(0.56,0.63,0.66);label(72+gListenW+8,141,slider60>2 ? "Source diagnostic" : "Resonator playback");
+  diagInfo[4*editB]>0 && rcInfo[4*editB] && !busy ? (
+    button(gfx_w-184,137,174,"Save excitation WAV",pfToken && pfOp==4) ? (pfRequest(4);gpress=0;);
+  ) : (ink(0.49,0.55,0.57);label(gfx_w-184,141,"Body estimate to export"););
   gPlotTop=165;gPlotH=max(1,gh-28);
   gfFit=fitBank+fitStride*editB;
   gfFit[] ? (
