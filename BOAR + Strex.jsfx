@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.5.1 FFT fitted coupling visibility | MIT | downfall318/BOAR
+// v3.5.2 FFT EEL2 syntax repair | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -870,11 +870,11 @@ function beFundamental() local(i,j,h,f,p,top,score,best,bestf,n,err,weight,lowHi
 // to separate individual sources or recover a physical body response.
 function beEnvelopeFrame() local(i,top,e,p,w,dbrel)(
   top=0;i=0;loop(beBins,top=max(top,beEnvFrame[i]);i+=1;);
-  top>1e-10 ? (
+  top>0.0000000001 ? (
     beEnvFrames+=1;i=0;loop(beBins,
       e=beEnvFrame[i]/top;
       // Relative spectral energy, clipped at -60 dB. Silence contributes nothing.
-      e>1e-6 ? (
+      e>0.000001 ? (
         p=beEnvStats+2*i;w=clamp(sqrt(e),0.08,1);
         p[]+=w*0.5*log(e);p[1]+=w;
       );i+=1;
@@ -934,16 +934,16 @@ function beAccumulate() local(f,i,p,n,err,top,w,x,y,sw,sx,sy,sxx,sxy,slope,offse
 // Real-output complex resonator transfer: half the sum of two conjugate
 // one-pole responses. Exactly matches ring() without coupling or saturation.
 function fitModal(theta,r,w) local(a,b,den,c,d,den2)(
-  a=1-r*cos(theta-w);b=-r*sin(theta-w);den=max(1e-20,a*a+b*b);
-  c=1-r*cos(theta+w);d=r*sin(theta+w);den2=max(1e-20,c*c+d*d);
+  a=1-r*cos(theta-w);b=-r*sin(theta-w);den=max(0.00000000000000000001,a*a+b*b);
+  c=1-r*cos(theta+w);d=r*sin(theta+w);den2=max(0.00000000000000000001,c*c+d*d);
   fitRe=0.5*(a/den+c/den2);fitIm=-0.5*(b/den+d/den2);
 );
 // Unity gain at the designated center. Keeps Q from becoming an accidental
 // gain knob. Exact for the real-output modal filter, including near Nyquist.
 function modalCenterGain(theta,r) local(a,b,d,x,y)(
-  a=1-r*cos(2*theta);b=r*sin(2*theta);d=max(1e-20,a*a+b*b);
-  x=1/max(1e-12,1-r)+a/d;y=b/d;
-  2/sqrt(max(1e-20,x*x+y*y));
+  a=1-r*cos(2*theta);b=r*sin(2*theta);d=max(0.00000000000000000001,a*a+b*b);
+  x=1/max(0.000000000001,1-r)+a/d;y=b/d;
+  2/sqrt(max(0.00000000000000000001,x*x+y*y));
 );
 function fitEval(g,gradient,save) local(k,i,p,zr,zi,h,mag,t,w,e,d,gr,gi)(
   gradient ? memset(fitGrad,0,beBins);
@@ -952,7 +952,7 @@ function fitEval(g,gradient,save) local(k,i,p,zr,zi,h,mag,t,w,e,d,gr,gi)(
     loop(beBins,zr+=h[2*i]*g[i];zi+=h[2*i+1]*g[i];i+=1;);
     mag=sqrt(zr*zr+zi*zi);t=p[1];w=p[2];d=mag-t;e+=w*d*d;
     save ? p[3]=mag;
-    gradient && mag>1e-10 ? (
+    gradient && mag>0.0000000001 ? (
       gr=w*d*zr/mag;gi=w*d*zi/mag;i=0;
       loop(beBins,fitGrad[i]+=h[2*i]*gr+h[2*i+1]*gi;i+=1;);
     );k+=1;
@@ -992,7 +992,7 @@ function fitStart() local(i,j,k,p,q,h,f,w,idx,frac,v,c,theta,r,norm,top,maxf,fir
       q=beProfile+4*(j+1);w=frac*q[1];
       v+=w*exp(q[]-beFloor);c+=w;
     );
-    p[1]=c>0.001 ? 0.65*v/max(1e-10,top*c) : 0;
+    p[1]=c>0.001 ? 0.65*v/max(0.0000000001,top*c) : 0;
     // Unobserved regions do not become invented valleys.
     p[2]=c>0.001 ? c : 0;
     fitWeight+=p[2];i=0;
@@ -1010,12 +1010,12 @@ function fitStart() local(i,j,k,p,q,h,f,w,idx,frac,v,c,theta,r,norm,top,maxf,fir
   // Initial positive response weights, prior to phase/overlap correction.
   i=0;loop(beBins,
     p=beProfile+4*i;
-    fitG[i]=p[1]>0 && p[2]<maxf ? 0.325*exp(p[]-beFloor)/max(1e-10,top) : 0;
+    fitG[i]=p[1]>0 && p[2]<maxf ? 0.325*exp(p[]-beFloor)/max(0.0000000001,top) : 0;
     i+=1;
   );
   fitErr=fitEval(fitG,0,1);fitInitErr=fitErr;
   k=0;loop(fitN,fitRef[8+4*k+2]=fitT[4*k+3];k+=1;);
-  fitStep=2/max(1e-8,fitNorm);fitIter=0;
+  fitStep=2/max(0.00000001,fitNorm);fitIter=0;
   fitWeight>0 && fitNorm>0 && top>0 ? anStage=7 : (busy=0;status=-3;);
 );
 // Select fixed neighboring pairs by global gain. Disjoint pairs make
@@ -1046,8 +1046,8 @@ function fitFinish() local(i,j,k,p,q,best,slot,ss,ff,dd,w,errDB,rawDB,peak)(
     );
     peak=max(peak,p[3]);k+=1;
   );
-  fitRef[]=1;fitRef[4]=sqrt(errDB/max(1e-8,fitWeight));
-  fitRef[5]=sqrt(rawDB/max(1e-8,fitWeight));fitRef[6]=peak;fitRef[7]=fitN;
+  fitRef[]=1;fitRef[4]=sqrt(errDB/max(0.00000001,fitWeight));
+  fitRef[5]=sqrt(rawDB/max(0.00000001,fitWeight));fitRef[6]=peak;fitRef[7]=fitN;
   // Keep the global fitted response as the prior for all local fits.
   memcpy(bmStatic,fitG,beBins);memcpy(bmPrev,fitG,beBins);acSelect();
   memcpy(bpBaseH,fitH,2*fitN*beBins);memset(bpPrevF,0,beBins);memset(bpPrevQ,0,beBins);
@@ -1072,7 +1072,7 @@ function fitIterate() local(i,j,accepted,nextErr,g,delta,tries)(
     tries+=1;
   );
   fitIter+=1;
-  fitIter>=100 || !accepted || (fitIter>=24 && delta<1e-9*max(1,fitInitErr)) ? fitFinish();
+  fitIter>=100 || !accepted || (fitIter>=24 && delta<0.000000001*max(1,fitInitErr)) ? fitFinish();
 );
 // Determine local coloration changes relative to the same rounded source
 // pitch, not relative to other notes with different harmonic sampling.
@@ -1091,7 +1091,7 @@ function bmPrepare() local(center,radius,lo,hi,r,i,j,ob,pp,w,d,tw,td,den,avg,con
         // Require repeated same-pitch support. A change of played note alone
         // cannot move the body model. Ignore isolated/unreliable observations.
         w>0 && den-w>0.35 ? (
-          d=ob[1+2*i]/w-(pp[2*i]-ob[1+2*i])/max(1e-8,den-w);
+          d=ob[1+2*i]/w-(pp[2*i]-ob[1+2*i])/max(0.00000001,den-w);
           w*=tw*min(1,(den-w)/2);
           bmLocal[2*i]+=w*clamp(d,-1,1);bmLocal[2*i+1]+=w;
         );i+=1;
@@ -1117,7 +1117,7 @@ function bmPrepare() local(center,radius,lo,hi,r,i,j,ob,pp,w,d,tw,td,den,avg,con
     conf=beProfile[4*i+1]>0 ? den/(den+2) : 0;
     bmLocal[2*i]=conf;td+=conf*bmDelta[beBins*bmKey+i];tw+=conf;i+=1;
   );
-  avg=td/max(1e-8,tw);bmLocalMotion=0;i=0;
+  avg=td/max(0.00000001,tw);bmLocalMotion=0;i=0;
   loop(beBins,
     conf=bmLocal[2*i];
     d=clamp(bmDelta[beBins*bmKey+i]-conf*avg,-0.69,0.69);
@@ -1142,7 +1142,7 @@ function bmPrepare() local(center,radius,lo,hi,r,i,j,ob,pp,w,d,tw,td,den,avg,con
   memcpy(fitG,bmStatic,beBins);
   bmRidge=max(0.0001,0.015*fitNorm/beBins);
   bmTemporal=bmRidge*0.5;bmActive=1;
-  fitErr=fitEval(fitG,0,0);fitStep=1/max(1e-8,fitNorm);bmIter=0;
+  fitErr=fitEval(fitG,0,0);fitStep=1/max(0.00000001,fitNorm);bmIter=0;
 );
 // Coordinate descent on a single pole's frequency and damping. At a key
 // the filter is H(z)=g*centerGain*(1/(1-p/z)+1/(1-conj(p)/z))/2.
@@ -1209,7 +1209,7 @@ function acBranch(a,ra,b,rb,ka,kb,ga,gb,c,t,w) local(ar,ai,br,bi,dr,di,nr,ni,ca,
   dr=1-c*(ar+br)+ar*br-ai*bi;di=-c*(ai+bi)+ar*bi+ai*br;
   ca=kb*(t*ga-c*gb);cb=ka*(-c*ga-t*gb);
   nr=ga*ka+gb*kb+ca*ar+cb*br;ni=ca*ai+cb*bi;
-  den=max(1e-24,dr*dr+di*di);
+  den=max(0.000000000000000000000001,dr*dr+di*di);
   acRe=(nr*dr+ni*di)/den;acIm=(ni*dr-nr*di)/den;
 );
 function acCost(pair,rate) local(i,j,a,b,ra,rb,ka,kb,ga,gb,c,t,k,p,h1,h2,w,zr,zi,pr,pi,d,e,cf,lim,pen)(
@@ -1305,7 +1305,7 @@ function bmFitStep() local(i,accepted,tries,nextErr,d,low,high)(
     tries+=1;
   );
   bmIter+=1;
-  bmIter>=(bpPhase==2 ? 12 : 18) || !accepted || (bmIter>=6 && d<1e-8) ? (
+  bmIter>=(bpPhase==2 ? 12 : 18) || !accepted || (bmIter>=6 && d<0.00000001) ? (
     bpPhase==0 ? (
       bpCache();bpPhase=1;bpSlot=0;bpSweep=0;
     ) : acBegin();
@@ -1345,7 +1345,7 @@ function bmNext()(
             bpKeyChanged ? (
               // Refit strengths after moving poles, then save the response.
               bpPhase=2;bmIter=0;fitErr=fitEval(fitG,0,0);
-              fitStep=0.5/max(1e-8,fitNorm);
+              fitStep=0.5/max(0.00000001,fitNorm);
             ) : acBegin();
           );
         );
@@ -1755,7 +1755,7 @@ function publishAnalysis()(
       memcpy(bmCurveBank+bmCurveStride*targetB,bmCurve,bmKeys*bmKeyStride);
       bmInfo[8*targetB]=bmKeys;bmInfo[8*targetB+1]=bmMoving;
       bmInfo[8*targetB+2]=8.685889638*bmMaxDelta;
-      bmInfo[8*targetB+3]=sqrt(bmErr/max(1e-8,bmErrWeight));
+      bmInfo[8*targetB+3]=sqrt(bmErr/max(0.00000001,bmErrWeight));
       bmInfo[8*targetB+4]=bpMoving;bmInfo[8*targetB+5]=1200*bpMaxF/log(2);
       bmInfo[8*targetB+6]=exp(bpMaxQ);bmInfo[8*targetB+7]=bpAccepted;
       acPublish();
@@ -3238,7 +3238,7 @@ mxOpen ? (
     );
     mxI+=1;
   );
-  ink(0.44,0.68,0.63);label(575,43,"FFT v3.5.1");
+  ink(0.44,0.68,0.63);label(575,43,"FFT v3.5.2");
   ink(0.69,0.74,0.76);label(520,70,"Choose a source, then set its links.");
   label(520,90,"Destination bank is independent.");
   ink(0.55,0.75,0.69);label(520,216,#mxRead);
@@ -3952,7 +3952,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.5.1");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.5.2");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
