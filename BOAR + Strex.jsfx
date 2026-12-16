@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.1.2 FFT unified import | MIT | downfall318/BOAR
+// v3.2.0 FFT calibrated body response | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -470,6 +470,9 @@ pencilObs=10072000;pencilSplit=10073000;
 beStats=10074000;beFrame=10074200;bePitch=10074500;beProfile=10074700;
 beSmooth=10074800;beSorted=10074900;beBank=10075000;beUse=10075100;
 beBins=24;beLow=100;beHigh=12000;
+// Reference response fitting scratch, beyond diagnostic waveform buffers.
+fitN=96;fitH=14200000;fitT=14205000;fitG=14205500;fitTry=14205600;
+fitGrad=14205700;fitRef=14205800;fitBank=14207000;fitStride=400;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -548,7 +551,7 @@ function defaults() local(i,p)(
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 // Two identical endpoints keep the normal editor usable with no recording.
 function manualBank(side) local(j,ptr,t,h)(
-  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);diagInfo[side*4]=0;
+  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);diagInfo[side*4]=0;
   ptr=side ? secondary : active;
   t=side ? secondTune : tuning;
   memset(ptr,0,640);
@@ -861,6 +864,125 @@ function beAccumulate() local(f,i,p,n,err,top,w,x,y,sw,sx,sy,sxx,sxy,slope,offse
     );
   );
 );
+// Real-output complex resonator transfer: half the sum of two conjugate
+// one-pole responses. Exactly matches ring() without coupling or saturation.
+function fitModal(theta,r,w) local(a,b,den,c,d,den2)(
+  a=1-r*cos(theta-w);b=-r*sin(theta-w);den=max(1e-20,a*a+b*b);
+  c=1-r*cos(theta+w);d=r*sin(theta+w);den2=max(1e-20,c*c+d*d);
+  fitRe=0.5*(a/den+c/den2);fitIm=-0.5*(b/den+d/den2);
+);
+// Unity gain at the designated center. Keeps Q from becoming an accidental
+// gain knob. Exact for the real-output modal filter, including near Nyquist.
+function modalCenterGain(theta,r) local(a,b,d,x,y)(
+  a=1-r*cos(2*theta);b=r*sin(2*theta);d=max(1e-20,a*a+b*b);
+  x=1/max(1e-12,1-r)+a/d;y=b/d;
+  2/sqrt(max(1e-20,x*x+y*y));
+);
+function fitEval(g,gradient,save) local(k,i,p,zr,zi,h,mag,t,w,e,d,gr,gi)(
+  gradient ? memset(fitGrad,0,beBins);
+  e=0;k=0;loop(fitN,
+    p=fitT+4*k;zr=zi=0;i=0;h=fitH+2*beBins*k;
+    loop(beBins,zr+=h[2*i]*g[i];zi+=h[2*i+1]*g[i];i+=1;);
+    mag=sqrt(zr*zr+zi*zi);t=p[1];w=p[2];d=mag-t;e+=w*d*d;
+    save ? p[3]=mag;
+    gradient && mag>1e-10 ? (
+      gr=w*d*zr/mag;gi=w*d*zi/mag;i=0;
+      loop(beBins,fitGrad[i]+=h[2*i]*gr+h[2*i+1]*gi;i+=1;);
+    );k+=1;
+  );e;
+);
+function fitStart() local(i,j,k,p,q,h,f,w,idx,frac,v,c,theta,r,norm,top,maxf,first,last,init)(
+  memset(fitRef,0,fitStride);memset(fitG,0,beBins);memset(fitH,0,2*fitN*beBins);
+  // Fit at host sample rate, not WAV sample rate. Do not fit above DSP limit.
+  maxf=min(beHigh,0.44*srate);fitRef[1]=srate;
+  top=0;first=beBins;last=-1;i=0;
+  loop(beBins,
+    p=beProfile+4*i;
+    p[1]>0 && p[2]<maxf ? (
+      top=max(top,exp(p[]-beFloor));first=min(first,i);last=max(last,i);
+    );i+=1;
+  );
+  fitRef[2]=first;fitRef[3]=last;fitWeight=0;fitNorm=0;
+  k=0;loop(fitN,
+    f=beLow*(maxf/beLow)^((k+0.5)/fitN);
+    p=fitT+4*k;p[]=f;
+    idx=beIndex(f);j=floor(idx);frac=idx-j;v=c=0;
+    j>=0 && j<beBins ? (
+      q=beProfile+4*j;w=(1-frac)*q[1];
+      v+=w*exp(q[]-beFloor);c+=w;
+    );
+    j+1>=0 && j+1<beBins ? (
+      q=beProfile+4*(j+1);w=frac*q[1];
+      v+=w*exp(q[]-beFloor);c+=w;
+    );
+    p[1]=c>0.001 ? 0.65*v/max(1e-10,top*c) : 0;
+    // Unobserved regions do not become invented valleys.
+    p[2]=c>0.001 ? c : 0;
+    fitWeight+=p[2];i=0;
+    loop(beBins,
+      q=beProfile+4*i;h=fitH+2*(k*beBins+i);
+      q[1]>0 && q[2]<maxf ? (
+        theta=2*$pi*q[2]/srate;r=exp(-theta/(2*q[3]));
+        norm=modalCenterGain(theta,r);
+        fitModal(theta,r,2*$pi*f/srate);
+        h[]=norm*fitRe;h[1]=norm*fitIm;
+        fitNorm+=p[2]*(h[]*h[]+h[1]*h[1]);
+      );i+=1;
+    );k+=1;
+  );
+  // Initial positive response weights, prior to phase/overlap correction.
+  i=0;loop(beBins,
+    p=beProfile+4*i;
+    fitG[i]=p[1]>0 && p[2]<maxf ? 0.325*exp(p[]-beFloor)/max(1e-10,top) : 0;
+    i+=1;
+  );
+  fitErr=fitEval(fitG,0,1);fitInitErr=fitErr;
+  k=0;loop(fitN,fitRef[8+4*k+2]=fitT[4*k+3];k+=1;);
+  fitStep=2/max(1e-8,fitNorm);fitIter=0;anStage=7;
+);
+function fitFinish() local(i,j,k,p,q,best,slot,ss,ff,dd,w,errDB,rawDB,peak)(
+  fitEval(fitG,0,1);errDB=rawDB=peak=0;k=0;
+  loop(fitN,
+    p=fitT+4*k;q=fitRef+8+4*k;
+    q[]=p[];q[1]=p[1];q[3]=p[3];w=p[2];
+    w>0 ? (
+      errDB+=w*sqr(20*log10(max(0.001,p[3])/max(0.001,p[1])));
+      rawDB+=w*sqr(20*log10(max(0.001,q[2])/max(0.001,p[1])));
+    );
+    peak=max(peak,p[3]);k+=1;
+  );
+  fitRef[]=1;fitRef[4]=sqrt(errDB/max(1e-8,fitWeight));
+  fitRef[5]=sqrt(rawDB/max(1e-8,fitWeight));fitRef[6]=peak;fitRef[7]=fitN;
+  // Order by calibrated contribution so the mode limit remains useful.
+  memset(anMatch,0,64);memset(diagTempMeta,0,256);
+  i=0;loop(beBins,beSorted[i]=fitG[i];i+=1;);
+  i=0;loop(64,
+    best=0.000001;slot=-1;j=0;loop(beBins,beSorted[j]>best ? (best=beSorted[j];slot=j;);j+=1;);
+    anRank[i]=slot;
+    slot>=0 ? (
+      p=beProfile+4*slot;beSorted[slot]=0;anMatch[i]=p[3];
+      q=diagTempMeta+4*i;q[]=7;q[1]=p[1];q[2]=best*best;q[3]=p[];
+    );i+=1;
+  );
+  row=0;highest=0;memset(accum,0,128);anStage=6;
+);
+function fitIterate() local(i,j,accepted,nextErr,g,delta,tries)(
+  fitEval(fitG,1,0);accepted=0;tries=0;
+  while(!accepted && tries<8)(
+    i=0;loop(beBins,
+      fitTry[i]=beProfile[4*i+1]>0 && beProfile[4*i+2]<min(beHigh,0.44*srate)
+        ? clamp(fitG[i]-fitStep*fitGrad[i],0,1) : 0;i+=1;
+    );
+    nextErr=fitEval(fitTry,0,0);
+    nextErr<=fitErr ? (
+      delta=fitErr-nextErr;fitErr=nextErr;memcpy(fitG,fitTry,beBins);
+      fitStep=min(1,fitStep*1.15);accepted=1;
+    ) : fitStep*=0.5;
+    tries+=1;
+  );
+  fitIter+=1;
+  fitIter>=100 || !accepted || (fitIter>=24 && delta<1e-9*max(1,fitInitErr)) ? fitFinish();
+);
 function beFinish() local(i,j,k,p,q,w,den,v,lo,hi,supported,mu,var,conf,gain,base,best,slot,rank,total)(
   // Smooth across adjacent fixed-frequency bins, but do not extrapolate
   // through long unsupported gaps or beyond the observed frequency span.
@@ -885,23 +1007,7 @@ function beFinish() local(i,j,k,p,q,w,den,v,lo,hi,supported,mu,var,conf,gain,bas
         base=min(base,p[]);
       );i+=1;
     );
-    // Keep a neutral broadband floor; coloration comes from relative gain.
-    // Sort by importance so Modes N retains the strongest regions.
-    memset(anMatch,0,64);memset(diagTempMeta,0,256);i=0;
-    loop(beBins,
-      p=beProfile+4*i;
-      beSorted[i]=p[1]>0 ? exp(p[]-base)*sqrt(p[1]) : 0;i+=1;
-    );
-    i=0;loop(64,
-      best=0;slot=-1;j=0;loop(beBins,beSorted[j]>best ? (best=beSorted[j];slot=j;);j+=1;);
-      anRank[i]=slot;
-      slot>=0 ? (
-        p=beProfile+4*slot;beSorted[slot]=0;
-        anMatch[i]=p[3];q=diagTempMeta+4*i;
-        q[]=7;q[1]=p[1];q[2]=best*best;q[3]=p[];
-      );i+=1;
-    );
-    beFloor=base;row=0;highest=0;memset(accum,0,128);anStage=6;
+    beFloor=base;fitStart();
   );
 );
 function beRenderRow() local(i,j,p,q,e,g)(
@@ -910,7 +1016,7 @@ function beRenderRow() local(i,j,p,q,e,g)(
   p=work+320*row;memset(p,0,320);e=0;i=0;
   loop(64,
     j=anRank[i];j>=0 ? (
-      q=beProfile+4*j;g=exp(q[]-beFloor)*sqrt(q[1])*0.15;
+      q=beProfile+4*j;g=fitG[j];
       p[5*i]=q[2];p[5*i+1]=g;e+=g*g;
     );
     qWork[64*row+i]=anMatch[i];i+=1;
@@ -1235,8 +1341,9 @@ function publishAnalysis()(
       active=work;frames=count;aspan=samples/hop;duration=samples/rate_in;
       peak=highest;source=1;defaults();clockpos=0;
     );
-    memset(beBank+8*targetB,0,8);
+    memset(beBank+8*targetB,0,8);memset(fitBank+fitStride*targetB,0,fitStride);
     anMode==4 ? (
+      memcpy(fitBank+fitStride*targetB,fitRef,fitStride);
       beBank[8*targetB]=1;beBank[8*targetB+1]=beVoiced;
       beBank[8*targetB+2]=beNotes;beBank[8*targetB+3]=beF0Min;
       beBank[8*targetB+4]=beF0Max;beBank[8*targetB+5]=beFrames;
@@ -1293,7 +1400,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,shar
     );
     highest=max(highest,sqrt(e));centerRow(p);row+=1;
     row>=count ? (highest>0 ? diagStart() : (busy=0;status=-2;););
-  ) : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
+  ) : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
       anStage==3 ? diagFinalize() : publishAnalysis();
 );
 
@@ -1472,7 +1579,7 @@ function runControlAction()(
     slider26=0;slider28=0;slider31=0;clockpos=0;
     sliderchange(-1);
   );
-  slider2==5 ? (busy=0;diagInfo[4]=0;memset(beBank+8,0,8);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
+  slider2==5 ? (busy=0;diagInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
   slider2==1 || slider2==4 ? startanalysis(padOpenSource());
   slider2==3 ? (memset(voices,0,6144); panic(););
   slider2!=0 ? (slider2=0; sliderchange(slider2););
@@ -1595,6 +1702,7 @@ file_mem(0,aq,128);
 file_mem(0,anMeta,512);
 file_mem(0,qMap,64*frames);bframes ? file_mem(0,qMap+262144,64*bframes);
 file_mem(0,beBank,16);
+file_mem(0,fitBank,2*fitStride);
 // Diagnostic audio is transient; recall the analysis but re-import for A/B listening.
 file_avail(0)>=0 ? (memset(diagInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
 @slider
@@ -1742,7 +1850,7 @@ function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
   h=u[] && w[] ? u[]+(w[]-u[])*frac : max(u[],w[]);
   dest[]=h;
   // Absolute uses recorded spectral amplitude; Relative uses one map-wide energy reference.
-  dest[1]=(u[1]+(w[1]-u[1])*frac)/max(0.000000001,(slider14==1 && measuredBank) ? 1 : maximum);
+  dest[1]=(u[1]+(w[1]-u[1])*frac)/max(0.000000001,((slider14==1 && measuredBank) || (slider14==0 && fitBank[fitStride*bank])) ? 1 : maximum);
   dest[1]>0 ? dest[1]=slider14==2 ? 1 : dest[1]^slider13;
   dest[2]=u[2]+(w[2]-u[2])*frac;
   dest[3]=u[3]+(w[3]-u[3])*frac;
@@ -1804,7 +1912,7 @@ function ring(p,l,r,weight) local(x,y,inv)(
 );
 function bandpass(p,q,x) local(y)(
   y=x*p[14]+p[q];p[q]=p[15]*y+p[q+1];p[q+1]=p[16]*y-p[14]*x;
-  y*sqrt(1/max(0.001,p[14]));
+  y*p[17];
 );
 function echo(p,buf,q,x) local(a,b,y,z)(
   a=(p[43]-p[14])&4095;b=(a-1)&4095;
@@ -1930,10 +2038,11 @@ step<=0 ? (
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
       measuredQ=ma[5]>0 ? ma[5] : aq[64*bank+(bank ? bi : i)];
-       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(1+7*pd[15])/2.75 : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
+       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(fitBank[fitStride*bank] ? 1 : (1+7*pd[15])/2.75) : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
       fb=clamp(body[1]+c[15],0,0.985);
       qq*=2^(4*c[15]);
-      alg==1 ? qq=max(0.65,qq*0.15);
+      calMode=measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice);
+      alg==1 && !calMode ? qq=max(0.65,qq*0.15);
       // One retiring voice per mode on large jumps.
       !muted && (alg==0 || alg==4) && slider22 && v[40]<=0 && v[8]>0 && abs(log(hz/v[8]))>0.1 && v[6]>0.00001 ? (
         memcpy(v+20,v,16); memset(v,0,16);
@@ -1956,11 +2065,12 @@ step<=0 ? (
       angle=2*$pi*v[9]/srate;
       radius=exp(-angle/(2*v[10]));
       v[4]=radius*cos(angle); v[5]=radius*sin(angle);
-      v[7]=sqrt(2*(1-radius*radius));
+      v[7]=calMode ? modalCenterGain(angle,radius) : sqrt(2*(1-radius*radius));
       alg==1 ? (
         // Constant-peak bandpass, transposed direct form II.
         bw=sin(angle)/(2*v[10]); v[14]=bw/(1+bw);
         v[15]=2*cos(angle)/(1+bw); v[16]=(bw-1)/(1+bw);
+        v[17]=calMode ? 1 : sqrt(1/max(0.001,v[14]));
       );
       alg==2 || alg==3 ? (
         delaySamples=clamp(srate/v[9],2,4094);
@@ -2615,7 +2725,7 @@ gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 !editB && source==3 ? strcpy(#info,"A empty - drop WAV or open Tuning");
-busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 ? "Ranking" : anStage==5 ? "Pole fitting" : "Diagnostic",anStage<=1 ? row : anStage==5 ? pencilSlot : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 ? count : anStage==5 ? 64 : diagLen);
+busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : "Diagnostic",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : diagLen);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No confident resonances - previous map retained");
@@ -2997,6 +3107,36 @@ lane==8 ? (
   ink(0.43,0.65,0.61);dropdownChevron(72+gListenW-14,148);
   ink(0.56,0.63,0.66);label(72+gListenW+8,141,slider60>2 ? "Source diagnostic" : "Resonator playback");
   gPlotTop=165;gPlotH=max(1,gh-28);
+  gfFit=fitBank+fitStride*editB;
+  gfFit[] ? (
+    // Reference response in dB; click a frequency to select its nearest mode.
+    gFitN=clamp(floor(gfFit[7]),0,fitN);gi=0;
+    loop(gFitN,
+      gp=gfFit+8+4*gi;gx=10+gi*gwidth/max(1,gFitN-1);
+      gy=gPlotTop+gPlotH*clamp((0-20*log10(max(0.001,gp[1])))/48,0,1);
+      ga=gPlotTop+gPlotH*clamp((0-20*log10(max(0.001,gp[3])))/48,0,1);
+      gi && gp[1]>0 && gp[-3]>0 ? (
+        ink(0.55,0.59,0.63);uiLine(goldx,goldy,gx,gy,1);
+        ink(0.49,0.75,0.66);uiLine(goldx,golda,gx,ga,1);
+      );
+      goldx=gx;goldy=gy;golda=ga;gi+=1;
+    );
+    ink(0.55,0.59,0.63);label(16,gPlotTop+4,"Target");
+    ink(0.49,0.75,0.66);label(82,gPlotTop+4,"Fitted (reference)");
+    gpress && hit(10,gPlotTop,gwidth,gPlotH) && gFitN>0 ? (
+      gp=gfFit+8+4*clamp(floor((mouse_x-10)/gwidth*(gFitN-1)+0.5),0,gFitN-1);
+      gd=100;gj=0;loop(64,
+        gcf=centers[64*editB+gj];gcf>0 ? (
+          gdist=abs(log(gcf/gp[]));gdist<gd ? (gd=gdist;selected=editB ? ownerof(gj) : gj;);
+        );gj+=1;
+      );
+    );
+    ink(0.76,0.61,0.43);gcf=centers[64*editB+gtrack];
+    gcf>0 && gFitN>1 ? (
+      gx=10+gwidth*clamp(log(gcf/gfFit[8])/log(gfFit[8+4*(gFitN-1)]/gfFit[8]),0,1);
+      uiLine(gx,gPlotTop,gx,gPlotTop+gPlotH,1);
+    );
+  ) : (
   // Log-frequency overview. Click a track to select it.
   gd=14; gj=0;
   loop(64,
@@ -3020,6 +3160,7 @@ lane==8 ? (
     ); gj+=1;
   );
   ink(0.76,0.61,0.43);gx=10+gpos*gwidth;uiLine(gx,gPlotTop,gx,gPlotTop+gPlotH,1);
+  );
   gmeta=anMeta+256*editB+4*gtrack;
   gbaseQ=aq[64*editB+gtrack];gmeasQ=qMap[262144*editB+64*clamp(floor(gpos*(gcount-1)),0,gcount-1)+gtrack];
   gbaseQ>0 ? (
@@ -3029,7 +3170,10 @@ lane==8 ? (
       gmeta[]==7 ? "Body band" : gmeta[]==6 ? "Dual pole" : gmeta[]==5 ? "Pole fit" : gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
     
   ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
-  diagInfo[4*editB]>0 ? (
+  gfFit[] ? (
+    sprintf(#diagText,"Reference fit RMS %.2f dB (initial %.2f dB) / %d pitches / %.0f-%.0f Hz F0",gfFit[4],gfFit[5],beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4]);
+    label(10,gh+161,#diagText);
+  ) : diagInfo[4*editB]>0 ? (
     beBank[8*editB] ? sprintf(#diagText,"Body estimate: %d pitch bins, %.0f-%.0f Hz F0 / %d voiced observations",beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4],beBank[8*editB+1]) :
     sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Map audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
     label(10,gh+161,#diagText);
@@ -3332,7 +3476,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.1.2");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.2.0");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
