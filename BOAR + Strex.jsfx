@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.4.0 FFT time-varying pole fit | MIT | downfall318/BOAR
+// v3.5.0 FFT time-varying resonance coupling | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -483,6 +483,11 @@ beEnvFrame=14583100;beEnvStats=14583200;beEnvBins=14583300;
 bpF=14584000;bpQ=14584100;bpPrevF=14584200;bpPrevQ=14584300;
 bpBaseH=14585000;bpCol=14590000;bpBest=14590300;bpSum=14590600;
 bpFT=14591000;bpQT=14598000;bpSupport=14605000;
+// Disjoint adjacent-mode coupling pairs, rates in radians/second.
+acPairs=14606000;acUsed=14606100;acRate=14606200;acPrev=14606300;
+acCol=14606400;acBest=14606700;acKeys=14607000;
+acMeta=14611000;acBank=14612000;acLive=14619000;acSlew=14619200;
+acStride=3072;acMetaStride=32;acMax=12;acEnabled=1;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -561,7 +566,7 @@ function defaults() local(i,p)(
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 // Two identical endpoints keep the normal editor usable with no recording.
 function manualBank(side) local(j,ptr,t,h)(
-  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);memset(bmInfo+8*side,0,8);diagInfo[side*4]=0;
+  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);memset(bmInfo+8*side,0,8);memset(acMeta+acMetaStride*side,0,acMetaStride);memset(acSlew+acMax*side,0,acMax);diagInfo[side*4]=0;
   ptr=side ? secondary : active;
   t=side ? secondTune : tuning;
   memset(ptr,0,640);
@@ -600,6 +605,7 @@ function startanalysis(handle) local(ch,sr,n)(
         beFrames=beVoiced=beNotes=beF0Min=beF0Max=bePrevF0=0;
         bmKeys=bmKey=bmActive=bmMoving=bmMaxDelta=0;
         bpMoving=bpMaxF=bpMaxQ=bpAccepted=bpPhase=0;
+        acCount=acAccepted=acMoving=acMaxRate=acKeyChanged=0;
         beFallback=beEnvFrames=0;memset(beEnvStats,0,beBins*2);
         anScan=anPeak=0;anGain=1;
         anMode==4 ? (memset(bmObs,0,49*count);memset(bmPitch,0,128*48););
@@ -1012,6 +1018,23 @@ function fitStart() local(i,j,k,p,q,h,f,w,idx,frac,v,c,theta,r,norm,top,maxf,fir
   fitStep=2/max(1e-8,fitNorm);fitIter=0;
   fitWeight>0 && fitNorm>0 && top>0 ? anStage=7 : (busy=0;status=-3;);
 );
+// Select fixed neighboring pairs by global gain. Disjoint pairs make
+// the coupled response factorization exact for the automatic network.
+function acSelect() local(i,j,best,slot,score)(
+  memset(acUsed,0,beBins);memset(acPrev,0,acMax);acCount=0;
+  loop(acMax,
+    best=0;slot=-1;i=0;loop(beBins-1,
+      !acUsed[i] && !acUsed[i+1] && bmStatic[i]>0.025 && bmStatic[i+1]>0.025 ? (
+        score=min(bmStatic[i],bmStatic[i+1]);
+        score>best ? (best=score;slot=i;);
+      );i+=1;
+    );
+    slot>=0 ? (
+      acPairs[2*acCount]=slot;acPairs[2*acCount+1]=slot+1;
+      acUsed[slot]=acUsed[slot+1]=1;acCount+=1;
+    );
+  );
+);
 function fitFinish() local(i,j,k,p,q,best,slot,ss,ff,dd,w,errDB,rawDB,peak)(
   fitEval(fitG,0,1);errDB=rawDB=peak=0;k=0;
   loop(fitN,
@@ -1026,12 +1049,12 @@ function fitFinish() local(i,j,k,p,q,best,slot,ss,ff,dd,w,errDB,rawDB,peak)(
   fitRef[]=1;fitRef[4]=sqrt(errDB/max(1e-8,fitWeight));
   fitRef[5]=sqrt(rawDB/max(1e-8,fitWeight));fitRef[6]=peak;fitRef[7]=fitN;
   // Keep the global fitted response as the prior for all local fits.
-  memcpy(bmStatic,fitG,beBins);memcpy(bmPrev,fitG,beBins);
+  memcpy(bmStatic,fitG,beBins);memcpy(bmPrev,fitG,beBins);acSelect();
   memcpy(bpBaseH,fitH,2*fitN*beBins);memset(bpPrevF,0,beBins);memset(bpPrevQ,0,beBins);
   bmKeys=min(bmMaxKeys,max(2,1+ceil((count-1)*hop/(rate_in*0.12))));
   bmKey=0;bmActive=0;bmMoving=0;bmMaxDelta=0;bmErr=0;bmErrWeight=0;
   memset(bmGain,0,bmKeys*beBins);memset(bmDelta,0,bmKeys*beBins);
-  memset(bpFT,0,bmKeys*beBins);memset(bpQT,0,bmKeys*beBins);
+  memset(bpFT,0,bmKeys*beBins);memset(bpQT,0,bmKeys*beBins);memset(acKeys,0,bmKeys*acMax);
   anStage=8;
 );
 function fitIterate() local(i,j,accepted,nextErr,g,delta,tries)(
@@ -1115,6 +1138,7 @@ function bmPrepare() local(center,radius,lo,hi,r,i,j,ob,pp,w,d,tw,td,den,avg,con
   memcpy(fitH,bpBaseH,2*fitN*beBins);memset(bpF,0,beBins);memset(bpQ,0,beBins);
   i=0;loop(beBins,bpSupport[i]=bmLocal[2*i];i+=1;);
   bpPhase=0;bpKeyChanged=0;bpSlot=0;bpSweep=0;
+  acKeyChanged=0;acPair=0;memset(acRate,0,acMax);
   memcpy(fitG,bmStatic,beBins);
   bmRidge=max(0.0001,0.015*fitNorm/beBins);
   bmTemporal=bmRidge*0.5;bmActive=1;
@@ -1178,8 +1202,75 @@ function bpSearch(i) local(lf,lq,bf,bq,best,base,cost,trial,ff,qq,df,dq,k,h,g,li
     );
   );
 );
+// Coupled transfer for one complex branch of D*R. R rotates the two
+// states before the damped pole update, exactly as acRotate() in DSP.
+function acBranch(a,ra,b,rb,ka,kb,ga,gb,c,t,w) local(ar,ai,br,bi,dr,di,nr,ni,ca,cb,den)(
+  ar=ra*cos(a-w);ai=ra*sin(a-w);br=rb*cos(b-w);bi=rb*sin(b-w);
+  dr=1-c*(ar+br)+ar*br-ai*bi;di=-c*(ai+bi)+ar*bi+ai*br;
+  ca=kb*(t*ga-c*gb);cb=ka*(-c*ga-t*gb);
+  nr=ga*ka+gb*kb+ca*ar+cb*br;ni=ca*ai+cb*bi;
+  den=max(1e-24,dr*dr+di*di);
+  acRe=(nr*dr+ni*di)/den;acIm=(ni*dr-nr*di)/den;
+);
+function acCost(pair,rate) local(i,j,a,b,ra,rb,ka,kb,ga,gb,c,t,k,p,h1,h2,w,zr,zi,pr,pi,d,e,cf,lim,pen)(
+  i=acPairs[2*pair];j=acPairs[2*pair+1];
+  a=2*$pi*beProfile[4*i+2]*exp(bpF[i])/srate;
+  b=2*$pi*beProfile[4*j+2]*exp(bpF[j])/srate;
+  ra=exp(-a/(2*beProfile[4*i+3]*exp(bpQ[i])));
+  rb=exp(-b/(2*beProfile[4*j+3]*exp(bpQ[j])));
+  ka=modalCenterGain(a,ra);kb=modalCenterGain(b,rb);
+  ga=fitG[i];gb=fitG[j];c=cos(rate/srate);t=sin(rate/srate);
+  e=0;k=0;loop(fitN,
+    p=fitT+4*k;w=2*$pi*p[]/srate;
+    acBranch(a,ra,b,rb,ka,kb,ga,gb,c,t,w);pr=acRe;pi=acIm;
+    acBranch(-a,ra,-b,rb,ka,kb,ga,gb,c,t,w);
+    pr=(pr+acRe)*0.5;pi=(pi+acIm)*0.5;
+    h1=fitH+2*(beBins*k+i);h2=fitH+2*(beBins*k+j);
+    // Cached sum includes all already accepted disjoint pairs. Current
+    // pair has not yet been replaced, hence remove its uncoupled columns.
+    zr=bpSum[2*k]-ga*h1[]-gb*h2[]+pr;
+    zi=bpSum[2*k+1]-ga*h1[1]-gb*h2[1]+pi;
+    acCol[2*k]=zr;acCol[2*k+1]=zi;
+    d=sqrt(zr*zr+zi*zi)-p[1];e+=p[2]*d*d;k+=1;
+  );
+  cf=max(0.1,min(bpSupport[i],bpSupport[j]));
+  lim=max(1,acLimit);
+  pen=0.004*fitNorm/beBins/cf;
+  e+pen*(sqr(rate/lim)+0.25*sqr((rate-acPrev[pair])/lim));
+);
+function acSearch(pair) local(i,j,lim,k,base,best,rate,trial,cost,chosen,raw,improve)(
+  i=acPairs[2*pair];j=acPairs[2*pair+1];
+  min(bpSupport[i],bpSupport[j])>0.22 && min(fitG[i],fitG[j])>0.025 && !beFallback ? (
+    // Bound rotation by a fraction of modal separation and local damping.
+    lim=min(600,min(0.18*2*$pi*abs(beProfile[4*j+2]-beProfile[4*i+2]),
+      0.7*$pi*min(beProfile[4*i+2]/beProfile[4*i+3],beProfile[4*j+2]/beProfile[4*j+3])));
+    acLimit=lim;
+    lim>1 ? (
+      base=acCost(pair,0);best=base;chosen=0;trial=0;
+      loop(8,
+        rate=lim*(floor(trial/2)+1)/4*(trial%2 ? -1 : 1);
+        cost=acCost(pair,rate);
+        cost<best-0.0000005 ? (best=cost;chosen=rate;memcpy(acBest,acCol,2*fitN););
+        trial+=1;
+      );
+      // Require meaningful improvement in the regularized residual.
+      chosen && best<base-max(0.000001,base*0.005) ? (
+        memcpy(bpSum,acBest,2*fitN);acRate[pair]=chosen;
+        acKeyChanged=1;acAccepted+=1;acMaxRate=max(acMaxRate,abs(chosen));
+      );
+    );
+  );
+);
+function acBegin()(
+  bpCache();bpPhase=3;acPair=0;
+);
 function bmStore() local(i,k,p,q,d,w,e,lf,lq,keyMotion)(
   fitEval(fitG,0,1);
+  acKeyChanged ? (
+    k=0;loop(fitN,fitT[4*k+3]=sqrt(sqr(bpSum[2*k])+sqr(bpSum[2*k+1]));k+=1;);
+    acMoving+=1;
+  );
+  memcpy(acKeys+acMax*bmKey,acRate,acMax);memcpy(acPrev,acRate,acMax);
   memcpy(bmGain+beBins*bmKey,fitG,beBins);
   memcpy(bmPrev,fitG,beBins);
   memcpy(bpFT+beBins*bmKey,bpF,beBins);memcpy(bpQT+beBins*bmKey,bpQ,beBins);
@@ -1217,7 +1308,7 @@ function bmFitStep() local(i,accepted,tries,nextErr,d,low,high)(
   bmIter>=(bpPhase==2 ? 12 : 18) || !accepted || (bmIter>=6 && d<1e-8) ? (
     bpPhase==0 ? (
       bpCache();bpPhase=1;bpSlot=0;bpSweep=0;
-    ) : bmStore();
+    ) : acBegin();
   );
 );
 function bmFinish() local(i,j,k,p,q,best,slot,top)(
@@ -1255,10 +1346,13 @@ function bmNext()(
               // Refit strengths after moving poles, then save the response.
               bpPhase=2;bmIter=0;fitErr=fitEval(fitG,0,0);
               fitStep=0.5/max(1e-8,fitNorm);
-            ) : bmStore();
+            ) : acBegin();
           );
         );
-      ) : loop(2,bmActive && bpPhase!=1 ? bmFitStep(););
+      ) : bpPhase==3 ? (
+        acPair<acCount ? (acSearch(acPair);acPair+=1;);
+        acPair>=acCount ? bmStore();
+      ) : loop(2,bmActive && bpPhase!=1 && bpPhase!=3 ? bmFitStep(););
     );
   );
 );
@@ -1629,6 +1723,16 @@ function diagFinalize() local(i,n,p,d,x,y,a,b,w)(
   diagWrite+=i;
   diagWrite>=diagLen ? anStage=4;
 );
+function acPublish() local(i,j,k,p,a,b,aa,bb)(
+  p=acMeta+acMetaStride*targetB;
+  p[]=acCount;p[1]=acMoving;p[2]=acMaxRate;p[3]=acAccepted;
+  i=0;loop(acCount,
+    a=acPairs[2*i];b=acPairs[2*i+1];aa=bb=-1;j=0;
+    loop(64,anRank[j]==a ? aa=j;anRank[j]==b ? bb=j;j+=1;);
+    p[4+2*i]=aa;p[5+2*i]=bb;i+=1;
+  );
+  memcpy(acBank+acStride*targetB,acKeys,bmKeys*acMax);
+);
 function publishAnalysis()(
   busy=0;
   highest>0 ? (
@@ -1645,6 +1749,7 @@ function publishAnalysis()(
       peak=highest;source=1;defaults();clockpos=0;
     );
     memset(beBank+8*targetB,0,8);memset(fitBank+fitStride*targetB,0,fitStride);memset(bmInfo+8*targetB,0,8);
+    memset(acMeta+acMetaStride*targetB,0,acMetaStride);memset(acSlew+acMax*targetB,0,acMax);
     anMode==4 ? (
       memcpy(fitBank+fitStride*targetB,fitRef,fitStride);
       memcpy(bmCurveBank+bmCurveStride*targetB,bmCurve,bmKeys*bmKeyStride);
@@ -1653,6 +1758,7 @@ function publishAnalysis()(
       bmInfo[8*targetB+3]=sqrt(bmErr/max(1e-8,bmErrWeight));
       bmInfo[8*targetB+4]=bpMoving;bmInfo[8*targetB+5]=1200*bpMaxF/log(2);
       bmInfo[8*targetB+6]=exp(bpMaxQ);bmInfo[8*targetB+7]=bpAccepted;
+      acPublish();
       beBank[8*targetB]=1;beBank[8*targetB+1]=beVoiced;
       beBank[8*targetB+2]=beNotes;beBank[8*targetB+3]=beF0Min;
       beBank[8*targetB+4]=beF0Max;beBank[8*targetB+5]=beFrames;
@@ -1889,7 +1995,7 @@ function runControlAction()(
     slider26=0;slider28=0;slider31=0;clockpos=0;
     sliderchange(-1);
   );
-  slider2==5 ? (busy=0;diagInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(bmInfo+8,0,8);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
+  slider2==5 ? (busy=0;diagInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(bmInfo+8,0,8);memset(acMeta+acMetaStride,0,acMetaStride);memset(acSlew+acMax,0,acMax);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
   slider2==1 || slider2==4 ? startanalysis(padOpenSource());
   slider2==3 ? (memset(voices,0,6144); panic(););
   slider2!=0 ? (slider2=0; sliderchange(slider2););
@@ -2016,6 +2122,11 @@ file_mem(0,fitBank,2*fitStride);
 file_mem(0,bmInfo,16);
 file_mem(0,bmCurveBank,clamp(floor(bmInfo[]),0,bmMaxKeys)*bmKeyStride);
 file_mem(0,bmCurveBank+bmCurveStride,clamp(floor(bmInfo[8]),0,bmMaxKeys)*bmKeyStride);
+// Optional extension permits reopening earlier FFT projects without auto links.
+acVersion=pdReading ? 0 : 1;
+file_avail(0)>0 || !pdReading ? file_var(0,acVersion);
+acVersion==1 ? (file_var(0,acEnabled);file_mem(0,acMeta,2*acMetaStride);file_mem(0,acBank,2*acStride);) : (acEnabled=1;memset(acMeta,0,2*acMetaStride););
+memset(acSlew,0,2*acMax);
 // Diagnostic audio is transient; recall the analysis but re-import for A/B listening.
 file_avail(0)>=0 ? (memset(diagInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
 @slider
@@ -2197,6 +2308,35 @@ function mxBuild() local(k,key,a,b,p,q,r,angle)(
       );
     );
     k+=1;
+  );
+);
+// Build the fitted automatic links independently of the manual matrix.
+function acBuild() local(side,p,n,k,a,b,u,v,r,at,keys,j,z,rate,old,sp,angle,ca,cb)(
+  acN=0;side=0;loop(bframes ? 2 : 1,
+    p=acMeta+acMetaStride*side;keys=clamp(floor(bmInfo[8*side]),0,bmMaxKeys);
+    n=clamp(floor(p[]),0,acMax);k=0;loop(n,
+      a=p[4+2*k];b=p[5+2*k];sp=acSlew+acMax*side+k;
+      a>=0 && a<64 && b>=0 && b<64 && keys>=2 ? (
+        u=mxMap[64*side+a];v=mxMap[64*side+b];
+        ca=cfg+16*(side ? ownerof(a) : a);cb=cfg+16*(side ? ownerof(b) : b);
+        at=clamp((ca[8+side]+cb[8+side])*0.5,0,1)*(keys-1);
+        j=min(keys-2,floor(at));z=at-j;r=acBank+acStride*side+acMax*j+k;
+        rate=r[]+z*(r[acMax]-r[]);
+        acEnabled && !browser && !pdListening && u[42]==0 && v[42]==0 && mxEligible(u) && mxEligible(v) ? (
+          sp[]+=(rate-sp[])*(1-exp(-step/(0.03*srate)));
+          abs(sp[])>0.00001 ? (
+            r=acLive+4*acN;r[]=u;r[1]=v;angle=sp[]/srate;
+            r[2]=cos(angle);r[3]=sin(angle);acN+=1;
+          );
+        ) : sp[]=0;
+      ) : sp[]=0;k+=1;
+    );side+=1;
+  );
+);
+function acRotate() local(r,p,q,j,t,c,d)(
+  r=acLive;loop(acN,
+    p=r[];q=r[1];c=r[2];d=r[3];j=0;
+    loop(4,t=p[j];p[j]=c*t+d*q[j];q[j]=c*q[j]-d*t;j+=1;);r+=4;
   );
 );
 // Orthogonal rotations preserve total state energy even when links overlap.
@@ -2412,7 +2552,7 @@ step<=0 ? (
   );
   bank+=1;
   );
-  mxBuild();
+  acBuild();mxBuild();
   firstMix=cfg[10];
   firstA=voices[9]; firstB=bframes ? voices[3072+9] : 0;
   firsthz=firstMix>0.5 ? firstB : firstA;
@@ -2489,6 +2629,7 @@ body[4]>0 ? (
   left/=sqrt(1+body[4]*100*left*left);
   right/=sqrt(1+body[4]*100*right*right);
 );
+acN && !pdFreeze ? acRotate();
 mxN && !pdFreeze ? mxRotate();
 mxBodyLive=mxTap=0;
 outL=outR=toneSum=0;
@@ -3097,11 +3238,11 @@ mxOpen ? (
   ink(0.69,0.74,0.76);label(520,70,"Choose a source, then set its links.");
   label(520,90,"Destination bank is independent.");
   ink(0.55,0.75,0.69);label(520,216,#mxRead);
-  sprintf(#mxStatus,"%d / 128 links     %d active",mxCfg[3],mxN);
+  sprintf(#mxStatus,"Manual %d / 128  |  Auto active %d",mxCfg[3],acN);
   label(520,238,#mxStatus);
   ink(0.86,0.88,0.88);label(520,264,"Drag vertically. Shift for fine control.");
   label(520,284,"Right-click to remove a link.");
-  label(520,304,"Links need two active Modal or Coupled slots.");
+  button(520,298,220,acEnabled ? "Fitted coupling: On" : "Fitted coupling: Off",acEnabled) ? (acEnabled=!acEnabled;sliderchange(-1););
   button(520,337,135,mxConfirm ? "Confirm clear" : "Clear links",mxConfirm) ? (
     mxConfirm ? (mxCfg[3]=0;sliderchange(-1););
     mxConfirm=!mxConfirm;
@@ -3496,7 +3637,7 @@ lane==8 ? (
   ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
   gfFit[] ? (
     beBank[8*editB+6] ? sprintf(#diagText,"Spectral fallback (no reliable pitch lattice) / %.2f dB fit RMS",gfFit[4]) :
-    gMotion[0]>=2 ? sprintf(#diagText,"Motion %d/%d keys / poles %d / %.0f cents max / Q x%.2f / %.2f dB RMS",gMotion[1],gMotion[],gMotion[4],gMotion[5],max(1,gMotion[6]),gMotion[3]) :
+    gMotion[0]>=2 ? sprintf(#diagText,"Motion %d/%d keys / poles %d / coupled %d / %.2f dB RMS",gMotion[1],gMotion[],gMotion[4],acMeta[acMetaStride*editB+1],gMotion[3]) :
     sprintf(#diagText,"Reference fit RMS %.2f dB (initial %.2f dB) / %d pitches / %.0f-%.0f Hz F0",gfFit[4],gfFit[5],beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4]);
     label(10,gh+161,#diagText);
   ) : diagInfo[4*editB]>0 ? (
@@ -3802,7 +3943,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.4.0");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.5.0");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
