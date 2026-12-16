@@ -300,6 +300,164 @@ pdExcBuf=16000000;pdExcCap=262144;
 // [noise RMS L/R, tone amplitude L/R, tone Hz, right phase offset]
 pdRemMap=16525000;pdRemState=16575000;pdRemFFT=16580608;
 pdRemPowL=16600000;pdRemPowR=16604100;pdRemStride=96;pdRemRow=48;
+// Joint fit: separate spectral accumulator and three complex FFTs (one
+// 64k-aligned block). No live resonator/voice state is touched.
+pdFitStats=16610000;pdFitFFT=16646144;pdFitParams=16636000;pdFitBest=16636016;
+!pdFitReady ? (
+  pdFitReady=1;pdFitValid=pdFitUse=pdFitRun=pdFitRequest=0;
+  pdFitNote=60;pdFitAuto=1;pdFitT60=2;pdFitLoss=0.096;pdFitDisp=pdFitTune=pdFitBridge=0;
+);
+function pdFitInvalidate()(
+  pdFitValid=pdFitUse=pdFitRun=0;pdFitStatus=0;
+);
+function pdFitUnpack(ptr,n,k) local(j,a,b,c,d)(
+  j=(n-k)%n;a=ptr[2*k];b=ptr[2*k+1];c=ptr[2*j];d=ptr[2*j+1];
+  pfLr=(a+c)*0.5;pfLi=(b-d)*0.5;pfRr=(b+d)*0.5;pfRi=(c-a)*0.5;
+);
+function pdFitCollect() local(n,i,j,k,w,p,q,r,eL,eLi,eR,eRi,ep,sp,bp,cr,ci,d)(
+  n=pdFitSize;p=pdFitFFT;q=p+2*n;r=q+2*n;
+  i=0;loop(n,
+    j=pdFitFrame*pdFitHop+i-floor(n/2);w=0.5-0.5*cos(2*$pi*i/n);
+    j>=0 && j<pdExcN ? (
+      p[2*i]=w*pdExcBuf[2*j];p[2*i+1]=w*pdExcBuf[2*j+1];
+      q[2*i]=w*pdFitSrc[2*j];q[2*i+1]=w*pdFitSrc[2*j+1];
+      r[2*i]=w*pdFitBody[2*j];r[2*i+1]=w*pdFitBody[2*j+1];
+    ) : (
+      p[2*i]=p[2*i+1]=q[2*i]=q[2*i+1]=r[2*i]=r[2*i+1]=0;
+    );i+=1;
+  );
+  fft(p,n);fft_permute(p,n);fft(q,n);fft_permute(q,n);fft(r,n);fft_permute(r,n);
+  k=1;loop(n/2-1,
+    pdFitUnpack(p,n,k);eL=pfLr;eLi=pfLi;eR=pfRr;eRi=pfRi;
+    ep=eL*eL+eLi*eLi+eR*eR+eRi*eRi;
+    pdFitUnpack(q,n,k);sp=sqr(pfLr)+sqr(pfLi)+sqr(pfRr)+sqr(pfRi);
+    pdFitUnpack(r,n,k);bp=sqr(pfLr)+sqr(pfLi)+sqr(pfRr)+sqr(pfRi);
+    cr=pfLr*eL+pfLi*eLi+pfRr*eR+pfRi*eRi;
+    ci=pfLi*eL-pfLr*eLi+pfRi*eR-pfRr*eRi;
+    d=pdFitStats+6*k;d[]+=ep;d[1]+=sp;d[2]+=bp;d[3]+=cr;d[4]+=ci;k+=1;
+  );
+  pdFitFrame+=1;
+);
+function pdFitPrepare() local(k,p,top,eTop,bTop,w,coh,den,hr,hi,mag,hz)(
+  top=eTop=bTop=0;k=1;loop(pdFitSize/2-1,
+    p=pdFitStats+6*k;top=max(top,p[1]);eTop=max(eTop,p[]);bTop=max(bTop,p[2]);k+=1;
+  );
+  pdFitWeight=pdFitBins=0;k=1;
+  loop(pdFitSize/2-1,
+    p=pdFitStats+6*k;hz=k*pdExcSR/pdFitSize;
+    w=0;den=max(0.000000000001,p[]*p[2]);
+    coh=min(1,(sqr(p[3])+sqr(p[4]))/den);
+    hz>=50 && hz<=min(12000,0.44*pdExcSR) && p[1]>top*0.0001 &&
+      p[]>eTop*0.000001 && p[2]>bTop*0.000001 && coh>0.1 ? (
+      w=sqrt(p[1]/max(0.000000000001,top))*coh;
+      // Hbody is the measured cross-spectrum of the existing independent
+      // forward reconstruction and its input. Keep the phase for bridge return.
+      hr=p[3]/max(0.000000000001,p[]);hi=p[4]/max(0.000000000001,p[]);
+      // Nominal small-signal bridge path: 4 * stereo sum * Pads level.
+      hr*=8*pd[19];hi*=8*pd[19];
+      mag=sqrt(hr*hr+hi*hi);
+      mag>1 ? (hr/=mag;hi/=mag;);
+      p[3]=hr;p[4]=hi;
+      // Desired correction in log amplitude (source vs reconstructed body).
+      p[2]=0.5*log(max(0.000000000001,p[1])/max(0.000000000001,p[2]));
+      pdFitWeight+=w;pdFitBins+=1;
+    );
+    p[5]=w;k+=1;
+  );
+);
+function pdFitCost(par) local(k,p,w,omega,delay,g,c,a,ar,ai,den,dr,di,fr,fi,lr,li,
+    br,bi,tr,ti,err,sum,sq,mean,prior,f0,cc,ss)(
+  // Match the exact symmetric 3-tap loss and first-order allpass in
+  // pdString at a reference pitch. Fractional delay is approximated here
+  // by its continuous phase; live delay interpolation is not modeled.
+  f0=pdFitF0*2^(par[3]/1200);a=par[2];c=par[4];
+  delay=max(5,pdExcSR/f0)-(1-a)/(1+a);
+  g=exp(-6.907755/(max(0.05,par[])*f0));sum=sq=0;k=1;
+  loop(pdFitSize/2-1,
+    p=pdFitStats+6*k;w=p[5];
+    w>0 ? (
+      omega=2*$pi*k/pdFitSize;cc=cos(omega);ss=sin(omega);
+      den=1+2*a*cc+a*a;
+      ar=(2*a+(1+a*a)*cc)/den;ai=-(1-a*a)*ss/den;
+      fr=1-2*par[1]*(1-cc);
+      dr=cos(omega*delay);di=-sin(omega*delay);
+      lr=fr*(dr*ar-di*ai);li=fr*(dr*ai+di*ar);
+      // Bridge is delayed by one sample, and replaces a fraction of loop loss.
+      br=p[3]*cc+p[4]*ss;bi=p[4]*cc-p[3]*ss;
+      tr=1-(1-c)*g*lr-c*br;ti=-(1-c)*g*li-c*bi;
+      err=-0.5*log(max(0.000001,tr*tr+ti*ti))-p[2];
+      sum+=w*err;sq+=w*err*err;
+    );k+=1;
+  );
+  mean=sum/max(0.000000001,pdFitWeight);
+  // Free overall level: optimize spectral shape, not absolute loudness.
+  pdFitRaw=max(0,sq/max(0.000000001,pdFitWeight)-mean*mean);
+  // Weak prior against a large, poorly identified bridge return or detune.
+  prior=0.002*sqr(c/0.08)+0.001*sqr(par[3]/40)+0.001*sqr(a/0.7);
+  pdFitRaw+prior;
+);
+function pdFitStart() local(side,n,i,j,ok,lo,hi)(
+  pdFitRequest=0;pdFitRun=0;pdFitStatus=-1;
+  side=pdExcKind-1;
+  !busy && pdExcSource>0 && side>=0 && side<2 && pdExcN>128 &&
+    diagInfo[4*side]==pdExcN && diagInfo[4*side+1]==pdExcSR && rcInfo[4*side] ? (
+    pdFitSrc=diagStore+4*diagCap*side;pdFitBody=rcStore+rcStride*side;
+    ok=1;i=0;loop(64,
+      j=floor(i*(pdExcN-1)/63);
+      abs(pdExcBuf[2*j]-pdFitSrc[2*diagCap+2*j])>0.00000001 ||
+      abs(pdExcBuf[2*j+1]-pdFitSrc[2*diagCap+2*j+1])>0.00000001 ? ok=0;
+      i+=1;
+    );
+    ok ? (
+      lo=beBank[8*side+3];hi=beBank[8*side+4];
+      pdFitF0=pdFitAuto && lo>0 && hi>=lo && hi/lo<1.15 && !beBank[8*side+6] ?
+        sqrt(lo*hi) : 440*2^((pdFitNote-69)/12);
+      pdFitSize=pdExcSR<=48000 ? 4096 : 8192;
+      pdFitHop=max(1,floor(pdExcN/64));
+      pdFitFrames=min(65,ceil((pdExcN-1)/pdFitHop)+1);pdFitFrame=0;
+      memset(pdFitStats,0,6*(pdFitSize/2+1));
+      pdFitSide=side;pdFitRun=1;pdFitStatus=1;
+    ) : pdFitStatus=-2;
+  );
+);
+function pdFitBound(i,x)(
+  i==0 ? min(8,max(0.05,x)) : i==1 ? min(0.24,max(0,x)) :
+  i==2 ? min(0.7,max(0,x)) : i==3 ? min(40,max(-40,x)) : min(0.08,max(0,x));
+);
+function pdFitStep() local(i,j,x,score,stepv)(
+  pdFitRun==1 ? (
+    loop(min(2,pdFitFrames-pdFitFrame),pdFitCollect(););
+    pdFitFrame>=pdFitFrames ? (
+      pdFitPrepare();
+      pdFitBins<8 || pdFitWeight<0.001 ? (pdFitRun=0;pdFitStatus=-3;) : (
+        pdFitBest[]=0.4+7*pd[14];pdFitBest[1]=0.24*(1-pd[18]);
+        pdFitBest[2]=pdFitBest[3]=0;pdFitBest[4]=0.08*mxCfg[];
+        pdFitScore=pdFitCost(pdFitBest);pdFitBefore=sqrt(pdFitRaw)*20/log(10);
+        pdFitRawBest=pdFitRaw;
+        pdFitIter=pdFitDim=pdFitSign=0;pdFitRun=2;
+      );
+    );
+  ) : pdFitRun==2 ? (
+    // Coordinate search with shrinking steps; one trial per audio block.
+    i=pdFitDim;memcpy(pdFitParams,pdFitBest,5);
+    stepv=(i==0 ? 3 : i==1 ? 0.12 : i==2 ? 0.35 : i==3 ? 20 : 0.04)*0.5^pdFitIter;
+    x=pdFitBound(i,pdFitBest[i]+(pdFitSign ? -stepv : stepv));
+    pdFitParams[i]=x;score=pdFitCost(pdFitParams);
+    score<pdFitScore ? (
+      memcpy(pdFitBest,pdFitParams,5);pdFitScore=score;pdFitRawBest=pdFitRaw;
+    );
+    pdFitSign+=1;pdFitSign>=2 ? (pdFitSign=0;pdFitDim+=1;);
+    pdFitDim>=5 ? (pdFitDim=0;pdFitIter+=1;);
+    pdFitIter>=6 ? (
+      pdFitAfter=sqrt(pdFitRawBest)*20/log(10);pdFitRun=0;
+      pdFitAfter<pdFitBefore-0.05 ? (
+        pdFitT60=pdFitBest[];pdFitLoss=pdFitBest[1];pdFitDisp=pdFitBest[2];
+        pdFitTune=pdFitBest[3];pdFitBridge=pdFitBest[4];
+        pdFitValid=1;pdFitUse=1;pdFitStatus=2;sliderchange(-1);
+      ) : pdFitStatus=-4;
+    );
+  );
+);
 function pdRemBand(hz)(
   hz<125 ? 0 : hz<250 ? 1 : hz<500 ? 2 : hz<1000 ? 3 :
   hz<2000 ? 4 : hz<4000 ? 5 : hz<8000 ? 6 : 7;
@@ -529,11 +687,14 @@ function pdEnv(t,a,d,h)(
 );
 // Smooth, continuous filtered noise excites a tuned loop. A small
 // periodic force stabilizes the perceived root during slow swells.
-function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive,sampleEnv) local(hz,len,i,f,y,x,z,force,blend,drive)(
+function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive,sampleEnv) local(hz,len,i,f,y,x,z,force,blend,drive,fit,ap,delay,decay,col,old)(
   pdTick==0 || !life ? (
-    hz=base*2^((pdBend+0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase))))/12);
-    len=min(16380,max(5,srate/hz));
-    q[4]=len-1;q[5]=exp(-6.907755*len/(srate*(0.4+7*pd[14])));
+    fit=pdFitActive;
+    hz=base*2^((pdBend+0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase)))+fit*pdFitTune/100)/12);
+    len=min(16380,max(5,srate/hz));ap=fit*pdFitDisp;
+    delay=(1-ap)/(1+ap);decay=fit ? pdFitT60 : 0.4+7*pd[14];
+    q[4]=max(2,len-1-delay*fit);q[5]=exp(-6.907755*len/(srate*decay));
+    q[12]=ap;q[13]=fit;
     q[11]=pd[20]*(0.83+0.17*sin(phase+pdClock*0.71));
     q[6]=2*$pi/len;q[7]=sqrt(1-q[5]*q[5]);
     !life ? q[8]=q[4];
@@ -541,7 +702,12 @@ function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive,sampleEnv) loc
   q[8]+=pdSmooth*(q[4]-q[8]);i=floor(q[8]);f=q[8]-i;
   y=life>i ? buf[(pdWrite-i)&16383]*(1-f) : 0;
   life>i+1 ? y+=buf[(pdWrite-i-1)&16383]*f;
-  z=q[1]+pdLoss*(y+q[2]-2*q[1]);q[2]=q[1];q[1]=y;
+  col=q[13] ? pdFitLoss : pdLoss;
+  z=q[1]+col*(y+q[2]-2*q[1]);q[2]=q[1];q[1]=y;
+  q[13] ? (
+    // Stable first-order allpass: phase dispersion without adding energy.
+    old=z;z=q[12]*old+q[14]-q[12]*q[15];q[14]=old;q[15]=z;
+  ) : (q[14]=q[15]=0;);
   q[3]+=q[6];q[3]>2*$pi ? q[3]-=2*$pi;
   q[9]+=pdColor*((rand(2)-1)-q[9]);
   // A moving harmonic slope gives the sustained drive upper partials.
@@ -703,7 +869,7 @@ function pdExcCommit(kind,n,sr,ptr,ch) local(i,l,r,pk)(
       pdExcBuf[2*i]=ptr[ch*i];pdExcBuf[2*i+1]=ch==2 ? ptr[ch*i+1] : ptr[ch*i];i+=1;
     );
     pdExcN=n;pdExcSR=sr;pdExcPeak=pk;pdExcSource=pdExcKind=kind;
-    pdRemGain();pdRemReset();pdExcRevision+=1;pdExcResult=1;sliderchange(-1);
+    pdFitInvalidate();pdRemGain();pdRemReset();pdExcRevision+=1;pdExcResult=1;sliderchange(-1);
   ) : pdExcResult=-2;
 );
 function pdExcLoad(h) local(ch,sr,n,j,short)(
@@ -722,7 +888,7 @@ function pdExcLoad(h) local(ch,sr,n,j,short)(
 );
 function pdExcDispatch() local(req,side,n)(
   req=pdExcRequest;pdExcRequest=0;pdExcResult=0;
-  req==1 ? (pdExcSource=0;pdExcRevision+=1;sliderchange(-1);) :
+  req==1 ? (pdExcSource=0;pdFitRun=0;pdExcRevision+=1;sliderchange(-1);) :
   req==4 ? (
     busy ? pdExcResult=-3 : pdExcLoad(file_open(#pdExcPath));
   ) : (
@@ -2502,6 +2668,24 @@ pdReading ? (
   pdExcN>1 ? pdRemGain() : pdExcScale=1;
   pdRemReset();
 );
+// Fit result persists with the captured excitation; spectral scratch does not.
+pdReading ? (
+  pdFitInvalidate();pdFitNote=60;pdFitAuto=1;
+  pdFitT60=2;pdFitLoss=0.096;pdFitDisp=pdFitTune=pdFitBridge=0;pdFitBefore=pdFitAfter=pdFitF0=0;
+);
+pdFitVersion=pdReading ? 0 : 1;
+(!pdReading || file_avail(0)>0) ? file_var(0,pdFitVersion);
+pdFitVersion==1 ? (
+  file_var(0,pdFitValid);file_var(0,pdFitUse);file_var(0,pdFitNote);file_var(0,pdFitAuto);
+  file_var(0,pdFitT60);file_var(0,pdFitLoss);file_var(0,pdFitDisp);file_var(0,pdFitTune);file_var(0,pdFitBridge);
+  file_var(0,pdFitBefore);file_var(0,pdFitAfter);file_var(0,pdFitF0);
+);
+pdFitValid=!!pdFitValid && pdExcN>1 && pdExcKind>=1 && pdExcKind<=2;
+pdFitUse=!!pdFitUse && pdFitValid;pdFitAuto=!!pdFitAuto;
+pdFitNote=clamp(floor(pdFitNote+0.5),24,96);
+pdFitT60=pdFitBound(0,pdFitT60);pdFitLoss=pdFitBound(1,pdFitLoss);
+pdFitDisp=pdFitBound(2,pdFitDisp);pdFitTune=pdFitBound(3,pdFitTune);pdFitBridge=pdFitBound(4,pdFitBridge);
+pdFitRun=pdFitRequest=0;pdFitStatus=pdFitValid ? 2 : 0;
 pdExcRevision+=1;
 @slider
 showControls();
@@ -2545,6 +2729,11 @@ pendingDrop ? (
   pendingDrop=0;
 );
 pdExcRequest ? pdExcDispatch();
+pdFitRequest ? pdFitStart();
+pdFitRun && (busy || pendingDrop || pdExcSource!=pdFitSide+1 || diagInfo[4*pdFitSide]!=pdExcN) ? (
+  pdFitRun=0;pdFitStatus=-2;
+);
+pdFitRun ? pdFitStep();
 !busy && pdExcModel && pdRemDone<pdRemRows ? (
   pdRemStep();pdRemDone==pdRemRows ? pdExcRevision+=1;
 );
@@ -2947,7 +3136,8 @@ step-=1; blockoff+=1; elapsed+=1/srate;
 exc=noise*(rand(2.0)-1);
 // Karplus-Strong loop. Fill one period, then dissipate high frequencies.
 mxNext=0;
-mxReturn+=pdSmooth*(0.08*mxCfg[]*routeStrexBody-mxReturn);
+pdFitActive=pdFitValid && pdFitUse && pdExcSource>0;
+mxReturn+=pdSmooth*((pdFitActive ? pdFitBridge : 0.08*mxCfg[])*routeStrexBody-mxReturn);
 mxSym+=pdSmooth*(0.07*mxCfg[1]-mxSym);
 padL=padR=pdCount=pdHeld=pdIdx=0;
 pdExpression+=pdSmooth*(pdTarget-pdExpression);
@@ -3640,7 +3830,7 @@ impClick=impRight=meClick=0;
 meOpen ? (meClick=gpress;gpress=gright=gdrag=0;) :
 importOpen ? (impClick=gpress;impRight=gright;gpress=gright=gdrag=0;);
 !gdown ? (
-  gdrag>=800 || (gdrag>=401 && gdrag<=403) || (gdrag>=451 && gdrag<=453) ? sliderchange(-1);
+  gdrag>=800 || (gdrag>=401 && gdrag<=403) || (gdrag>=451 && gdrag<=454) ? sliderchange(-1);
   gdrag=0;pdDrawing ? (pdDrawing=0;sliderchange(-1););
 );
 // Popups own their click; never pass it through to the editor or a slider.
@@ -4328,10 +4518,36 @@ pdPage==3 ? (
   button(260,sxY+89,145,pdExcTrack ? "Pitch-relative" : "Fixed rate",pdExcTrack) ? (pdExcTrack=!pdExcTrack;sliderchange(-1););
   pdExcBlend=pdExcUI[];pdExcRate=pdExcUI[1];pdExcGain=pdExcUI[2];
   ink(0.60,0.68,0.69);
-  label(415,sxY+94,pdExcResult==-4 ? "Analyze bank with Body estimate first" :
+  label(415,sxY+94,pdExcResult==-4 ? "Analyze bank first" :
     pdExcResult==-3 ? "Finish analysis first" : pdExcResult==-2 ? "Excitation is silent" :
-    pdExcResult==-1 ? "Could not read WAV" : pdExcModel && pdRemDone<pdRemRows ? "Analyzing excitation (direct until ready)" :
-    pdExcModel && pdRemRows>0 ? "Remodeled: tonal + band noise" : "Drive enters the string loops only");
+    pdExcResult==-1 ? "Could not read WAV" : pdExcModel && pdRemDone<pdRemRows ? "Analyzing excitation..." :
+    pdExcModel && pdRemRows>0 ? "Remodeled: tonal + noise" : "Direct string drive");
+  button(650,sxY+89,155,"Fit string / body...",pdFitUse) ? pdPage=4;
+) : pdPage==4 ? (
+  button(10,sxY+31,105,"Back to Excite",0) ? pdPage=3;
+  button(120,sxY+31,130,pdFitRun ? "Cancel fit" : "Fit from bank",pdFitRun) ? (
+    pdFitRun ? (pdFitRun=0;pdFitStatus=0;) : pdFitRequest=1;
+  );
+  button(255,sxY+31,130,pdFitUse ? "Fitted: ON" : "Fitted: OFF",pdFitUse) ? (
+    pdFitValid ? (pdFitUse=!pdFitUse;sliderchange(-1););
+  );
+  button(390,sxY+31,120,pdFitAuto ? "Auto F0" : "Manual F0",pdFitAuto) ? (pdFitAuto=!pdFitAuto;sliderchange(-1););
+  pdFitUI=9175810;pdFitUI[]=pdFitNote;
+  strip(454,515,sxY+31,290,"Ref MIDI note",pdFitUI,24,96);
+  pdFitNote=floor(pdFitUI[]+0.5);
+  ink(0.73,0.79,0.80);
+  sprintf(#pdFitLine,"Reference %.1f Hz  |  T60 %.2f s  |  Loss %.3f  |  Dispersion %.3f  |  Tune %+.1f ct  |  Bridge %.1f%%",
+    pdFitF0,pdFitT60,pdFitLoss,pdFitDisp,pdFitTune,100*pdFitBridge);
+  label(10,sxY+65,#pdFitLine);
+  pdFitRun==1 ? sprintf(#pdFitMsg,"Analyzing reference %d / %d",pdFitFrame,pdFitFrames) :
+  pdFitRun==2 ? sprintf(#pdFitMsg,"Fitting string and bridge %d / 60",pdFitIter*10+pdFitDim*2+pdFitSign) :
+  pdFitStatus==2 ? sprintf(#pdFitMsg,"Spectral fit RMS: %.2f -> %.2f dB (level-independent)",pdFitBefore,pdFitAfter) :
+  pdFitStatus==-1 ? strcpy(#pdFitMsg,"Capture a bank's Body estimate excitation first (not a standalone WAV).") :
+  pdFitStatus==-2 ? strcpy(#pdFitMsg,"Reference changed; recapture the bank before fitting.") :
+  pdFitStatus==-3 ? strcpy(#pdFitMsg,"Insufficient coherent spectral evidence.") :
+  pdFitStatus==-4 ? strcpy(#pdFitMsg,"No meaningful improvement; previous settings retained.") :
+  strcpy(#pdFitMsg,"Use a steady single-note sample; adjust reference note for unpitched / ambiguous material.");
+  label(10,sxY+94,#pdFitMsg);
 ) : pdPage==2 ? (
   button(10,sxY+31,sxW,routeMidi ? "MIDI play: ON" : "MIDI play: OFF",routeMidi) ? (routeMidi=!routeMidi;sliderchange(-1););
   button(10+sxW,sxY+31,sxW,routeMidiThru ? "MIDI thru: ON" : "MIDI thru: OFF",routeMidiThru) ? (routeMidiThru=!routeMidiThru;sliderchange(-1););
