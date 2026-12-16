@@ -141,9 +141,25 @@ For live track excitation, enable FX to BOAR; for Strex excitation, enable MIDI 
 
 Analysis uses approximately 170, 43 and 11 ms Hann windows below 400 Hz, from 400–3000 Hz and above 3000 Hz respectively; FFT sizes adapt to source sample rate. Frame spacing starts at 5 ms and increases to keep a maximum of 4096 frames. Mono and stereo are supported; stereo magnitude is energy-combined rather than downmixed. Phase estimates are used only when sufficiently consistent with the interpolated peak.
 
-Tracks are matched by predicted pitch and level, with competing matches resolved by cost and short gaps repaired. After the scan, modes are ranked by integrated energy, persistence and prominence, with weak tracks rejected and the first modes selected to represent approximately 99% of the retained score (minimum four where available). Spectral motion retains all detected ranked slots. Hybrid broadband estimation is a spectral-floor approximation, not exact residual subtraction. Modal damping is estimated once per slot from a sufficiently sustained falling amplitude run, with a window-corrected bandwidth estimate as fallback. Reused tracks can share one Q estimate. No arbitrary source recording uniquely determines a physical impulse response; the analyzer is not blind deconvolution.
+Tracks are matched by predicted pitch and level, with competing matches resolved by cost and short gaps repaired. After the scan, modes are ranked by integrated energy, persistence and prominence, with weak tracks rejected and the first modes selected to represent approximately 99% of the retained score (minimum four where available). Spectral motion retains all detected ranked slots. Hybrid broadband estimation integrates spectral power outside a soft mask around narrow peak lobes; it is an approximate residual-power estimate, not exact source/excitation separation. Modal damping has a slot-wide baseline from a sufficiently sustained falling amplitude run, with a window-corrected bandwidth estimate as fallback. A separate time-varying Q map incorporates local estimates, with smoothing and a fallback to the slot baseline. Modal and Hybrid do not recycle old narrow slots for unrelated modes; Spectral motion can recycle them. No arbitrary source recording uniquely determines a physical impulse response; the analyzer is not blind deconvolution.
 
 Q is measured independently of the drawn Q lane and saved with the project. Sharpness 60 and the default Body sustain leave measured Q unchanged; other settings scale it. The original pitch, gain and Q editing lanes remain additive adjustments. Imported resonator slots are ordered by importance rather than by initial frequency.
+
+### Analysis diagnostics and A/B listening
+
+After importing, select **Map** and click a track. The status line gives the selected slot's center frequency, baseline and current measured Q, approximate T60 decay time, estimation method (Decay, Width, Broad or Nominal), and frame coverage. Coverage is an observation statistic, not a calibrated confidence probability. The separate measured Q timeline is stored with the project; drawn Q edits remain independent.
+
+In **Controls → Play and import → Audition**, choose:
+
+- **Source WAV**: the imported stereo recording.
+- **Captured spectrum**: a phase-preserving STFT projection around the retained narrow frequency tracks.
+- **Residual**: source minus that projection. This includes broadband content, deliberately excluded even in Hybrid, as well as untracked tonal content and projection error.
+
+These three choices loop the same diagnostic segment at matched gain, independently of the effect mix, MIDI or filter settings. Use Edit A/B to select the imported recording. Switching between the three choices on the same bank keeps playback position. The diagnostic segment is limited to 262144 source frames (about 5.46 seconds at 48 kHz). The Map footer displays residual energy relative to source in dB and whether the diagnostic is truncated. Lower residual energy means more of this segment is covered by the narrow-track projection, not necessarily a better physical resonator model. Envelope-only analysis has no narrow modes, so its captured spectrum is silent by design.
+
+The diagnostic is not an independent sinusoidal resynthesis: it uses the source's complex spectrum, so it cannot verify that BOAR's standalone resonator playback reproduces the sound. The diagnostic audio is transient; re-import after reopening a project to audition it. The measured Q and track statistics persist.
+
+For violin, compare Modal/Hybrid first, then Spectral envelope. Strong captured harmonics with little tonal residual do not prove that violin body resonances have been identified: the bow and strings may dominate the recording. Broad envelope mode is often more suitable for extracting coloration from a sustained note.
 
 ## Mix and sample dynamics
 
