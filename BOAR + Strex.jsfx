@@ -2910,7 +2910,7 @@ function pdSeedSlot(map,rows,side,idx) local(ptr,hz)(
   centers[64*side+idx]=hz;
   !side && source==3 ? source=4;
 );
-// Manual entry: signed lane values, source seconds, native bank slot.
+// Manual entry: physical or normalized values/time, native bank slot.
 function meNumber(txt) local(i,n,ch,sg,dp,sc,num,digits,bad)(
   i=0;n=strlen(txt);sg=1;dp=digits=num=bad=0;sc=0.1;
   str_getchar(txt,0)==45 ? (sg=-1;i+=1;) : str_getchar(txt,0)==43 ? i+=1;
@@ -2929,11 +2929,33 @@ function meValue(shape,v1,v2,u,duty) local(p)(
   shape==2 ? v1+(v2-v1)*(0.5+0.5*sin(2*$pi*p)) :
   v1+(v2-v1)*(p<duty ? p/duty : (1-p)/(1-duty));
 );
+// Convert both fields together; invalid text is left unchanged for correction.
+function meConvertPair(a,b,scale,offset) local(x,y,ok)(
+  ok=meNumber(a);x=meParsed;
+  ok=meNumber(b)&&ok;y=meParsed;
+  ok && scale!=0 ? (
+    sprintf(a,"%.12f",x*scale+offset);
+    sprintf(b,"%.12f",y*scale+offset);
+    strcpy(#meError,"");1;
+  ) : (strcpy(#meError,"Enter valid numbers before switching units.");0;);
+);
+function meToggleTime() local(d)(
+  d=meBank ? bduration : duration;
+  d>0 && meConvertPair(#meT1,#meT2,meTimeNorm ? d : 1/d,0) ? (
+    meTimeNorm=!meTimeNorm;meFocus=0;
+  ) : d<=0 ? strcpy(#meError,"Select a bank with a valid duration first.");
+);
+function meToggleValue() local(lim)(
+  lim=meLane==2 ? 4 : 24;
+  meConvertPair(#meV1,#meV2,meValueNorm ? 2*lim : 1/(2*lim),meValueNorm ? -lim : 0.5) ? (
+    meValueNorm=!meValueNorm;meFocus=0;
+  );
+);
 function meStart()(
   meOpen=1;meBank=editB;meLane=lane<=2 ? lane : 0;meShape=0;meFocus=0;
   sprintf(#meSlot,"%d",1+(editB ? partner(selected) : selected));
-  strcpy(#meT1,"0");sprintf(#meT2,"%.9f",editB ? bduration : duration);
-  strcpy(#meV1,"0");strcpy(#meV2,"0");strcpy(#meRate,"1");
+  strcpy(#meT1,"0");sprintf(#meT2,"%.9f",meTimeNorm ? 1 : editB ? bduration : duration);
+  strcpy(#meV1,meValueNorm ? "0.5" : "0");strcpy(#meV2,#meV1);strcpy(#meRate,"1");
   strcpy(#mePhase,"0");strcpy(#meDuty,"50");strcpy(#meError,"");
   ctrlMenu=ctrlEdit=pageOpen=pdMenu=pointFocus=gdrag=0;
 );
@@ -2986,9 +3008,13 @@ function meApply() local(idx,t1,t2,v1,v2,hz,phase,duty,ok,lim,rows,dur,map,i,a,b
   busy || pendingDrop || manualRequest ? strcpy(#meError,"Finish import or analysis first.") :
   rows<2 || dur<=0 ? strcpy(#meError,"Bank is empty. Create or import it first.") :
   idx<0 || idx>=64 || idx!=floor(idx) ? strcpy(#meError,"Resonator must be an integer from 1 to 64.") :
-  t1<0 || t2<=t1 || t2>dur+0.00000001 ? strcpy(#meError,"Use 0 <= Time 1 < Time 2 <= bank duration.") :
-  abs(v1)>lim || abs(v2)>lim ? sprintf(#meError,"Values must be between -%d and +%d.",lim,lim) :
+  t1<0 || t2<=t1 || t2>(meTimeNorm ? 1 : dur+0.00000001) ?
+    strcpy(#meError,meTimeNorm ? "Use 0 <= Time 1 < Time 2 <= 1." : "Use 0 <= Time 1 < Time 2 <= bank duration.") :
+  meValueNorm && (min(v1,v2)<0 || max(v1,v2)>1) ? strcpy(#meError,"Normalized values must be between 0 and 1.") :
+  !meValueNorm && (abs(v1)>lim || abs(v2)>lim) ? sprintf(#meError,"Values must be between -%d and +%d.",lim,lim) :
   meShape && (hz<=0 || duty<=0 || duty>=1 || abs(phase)>1000000) ? strcpy(#meError,"Positive rate; duty/symmetry strictly between 0 and 100%.") : (
+    meTimeNorm ? (t1*=dur;t2*=dur;);
+    meValueNorm ? (v1=(2*v1-1)*lim;v2=(2*v2-1)*lim;);
     t2=min(t2,dur);
     span=rows==2 ? 256 : max(1,meBank ? bspan : source ? aspan : rows-1);
     step=dur/span;
@@ -4214,22 +4240,26 @@ meOpen ? (
   button(meX+meW-36,meY+5,30,"X",0) ? (meOpen=meFocus=0;gpress=0;);
   label(meX+14,meY+43,"Bank");
   button(meX+140,meY+38,60,"A",!meBank) ? (
-    meBank=0;sprintf(#meT2,"%.9f",duration);meFocus=0;gpress=0;
+    meBank!=0 && !meTimeNorm ? sprintf(#meT2,"%.9f",duration);
+    meBank=0;meFocus=0;gpress=0;
   );
   button(meX+204,meY+38,60,"B",meBank) ? (
-    meBank=1;sprintf(#meT2,"%.9f",bduration);meFocus=0;gpress=0;
+    meBank!=1 && !meTimeNorm ? sprintf(#meT2,"%.9f",bduration);
+    meBank=1;meFocus=0;gpress=0;
   );
   sprintf(#meDuration,"%s %.6f s",meBank && !bframes ? "Empty" : "Duration:",meBank ? bduration : duration);
   ink(0.59,0.66,0.68);label(meX+273,meY+43,#meDuration);
   meField(1,meX+14,meY+68,meW-28,"Resonator (1-64)",#meSlot);
-  meField(2,meX+14,meY+96,meW-28,"Time 1 (s)",#meT1);
-  meField(3,meX+14,meY+124,meW-28,"Time 2 (s)",#meT2);
+  meField(2,meX+14,meY+96,meW-150,meTimeNorm ? "Time 1 (0-1)" : "Time 1 (s)",#meT1);
+  button(meX+meW-132,meY+96,118,meTimeNorm ? "Time: 0-1" : "Time: sec",meTimeNorm) ? (meToggleTime();gpress=0;);
+  meField(3,meX+14,meY+124,meW-150,meTimeNorm ? "Time 2 (0-1)" : "Time 2 (s)",#meT2);
   label(meX+14,meY+157,"Parameter");
   button(meX+140,meY+152,83,"Pitch (st)",meLane==0) ? (meLane=0;meFocus=0;gpress=0;);
   button(meX+224,meY+152,83,"Gain (dB)",meLane==1) ? (meLane=1;meFocus=0;gpress=0;);
   button(meX+308,meY+152,90,"Q (oct)",meLane==2) ? (meLane=2;meFocus=0;gpress=0;);
-  meField(4,meX+14,meY+180,meW-28,meShape ? "Value 1 (low)" : "Value 1 (start)",#meV1);
-  meField(5,meX+14,meY+208,meW-28,meShape ? "Value 2 (high)" : "Value 2 (end)",#meV2);
+  meField(4,meX+14,meY+180,meW-150,meShape ? "Value 1 (low)" : "Value 1 (start)",#meV1);
+  button(meX+meW-132,meY+180,118,meValueNorm ? "Value: 0-1" : "Value: units",meValueNorm) ? (meToggleValue();gpress=0;);
+  meField(5,meX+14,meY+208,meW-150,meShape ? "Value 2 (high)" : "Value 2 (end)",#meV2);
   label(meX+14,meY+241,"Function");
   meBW=(meW-154)/4;meI=0;loop(4,
     ctrlCaption(#meShapeName,"Line|Square|Sine|Triangle",meI);
@@ -4242,7 +4272,9 @@ meOpen ? (
     meShape!=2 ? meField(8,meX+14,meY+320,meW-28,meShape==1 ? "High duty (%)" : "Rise time (%)",#meDuty);
   );
   ink(0.59,0.66,0.68);
-  label(meX+14,meY+350,"Only the selected lane and time range are overwritten.");
+  label(meX+14,meY+350,meValueNorm ?
+    (meLane==2 ? "0 = Q x1/16, 0.5 = x1, 1 = x16" : meLane==0 ? "0 = -24 st, 0.5 = 0 st, 1 = +24 st" : "0 = -24 dB, 0.5 = 0 dB, 1 = +24 dB") :
+    "Only the selected lane and time range are overwritten.");
   button(meX+14,meY+371,115,"Apply",0) ? (meApply();gpress=0;);
   button(meX+134,meY+371,100,"Cancel",0) ? (meOpen=meFocus=0;gpress=0;);
   ink(0.88,0.62,0.49);label(meX+14,meY+402,#meError);
