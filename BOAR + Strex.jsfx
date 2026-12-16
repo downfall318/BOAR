@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.3.0 FFT time-varying body response | MIT | downfall318/BOAR
+// v3.3.1 FFT robust body import | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -477,6 +477,8 @@ fitGrad=14205700;fitRef=14205800;fitBank=14207000;fitStride=400;
 bmObs=14210000;bmPitch=14412000;bmLocal=14419000;bmStatic=14419100;bmPrev=14419200;
 bmDelta=14420000;bmGain=14427000;bmCurve=14434000;bmCurveBank=14484000;
 bmInfo=14583000;bmMaxKeys=256;bmCurveStride=49152;bmKeyStride=192;
+// Pitch-independent fallback accumulates normalized band power on the same 24-band grid.
+beEnvFrame=14583100;beEnvStats=14583200;beEnvBins=14583300;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -576,7 +578,9 @@ function startanalysis(handle) local(ch,sr,n)(
   targetB=slider2==4 || pendingDrop==2; busy=0; status=-1;
   handle>=0 ? (
     file_riff(handle,ch,sr);
+    status=-5;
     (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
+      status=-6;
       anMode=clamp(floor(slider58),0,4);
       n=min(file_avail(handle),waveN ? 2812480 : 3801088);
       n=ch*floor(n/ch); shortened=n<file_avail(handle);
@@ -591,11 +595,24 @@ function startanalysis(handle) local(ch,sr,n)(
         memset(beStats,0,24*4);memset(bePitch,0,128);memset(beProfile,0,24*4);
         beFrames=beVoiced=beNotes=beF0Min=beF0Max=bePrevF0=0;
         bmKeys=bmKey=bmActive=bmMoving=bmMaxDelta=0;
+        beFallback=beEnvFrames=0;memset(beEnvStats,0,beBins*2);
+        anScan=anPeak=0;anGain=1;
         anMode==4 ? (memset(bmObs,0,49*count);memset(bmPitch,0,128*48););
-        row=0;highest=0;anStage=0;busy=1;status=0;
+        row=0;highest=0;anStage=9;busy=1;status=0;
       );
     );
     file_close(handle);
+  );
+);
+// Scan in bounded chunks. Only the analyzer is normalized; stored source audio is untouched.
+function anScanLevel() local(i,n)(
+  n=min(16384,samples*channels-anScan);i=0;
+  loop(n,anPeak=max(anPeak,abs(audio[anScan+i]));i+=1;);
+  anScan+=n;
+  anScan>=samples*channels ? (
+    anPeak<=0 ? (busy=0;status=-4;) : (
+      anGain=clamp(0.8/anPeak,0.000001,100000);anStage=0;
+    );
   );
 );
 // Candidates sorted by magnitude. [amplitude, Hz, width-Q, prominence].
@@ -631,7 +648,7 @@ function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,lr,li,rr,ri,m,ph,side,
     c=anFFT[2*((nn-i)%nn)];d=anFFT[2*((nn-i)%nn)+1];
     lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
     x=lr*lr+li*li;y=rr*rr+ri*ri;
-    anMag[i]=sqrt((x+y)/channels)/(win*0.25);i+=1;
+    anMag[i]=anGain*sqrt((x+y)/channels)/(win*0.25);i+=1;
   );
   bin=rate_in/nn;lo=band==0 ? 25 : band==1 ? 400 : 3000;
   hi=min(16000,band==0 ? 400 : band==1 ? 3000 : 16000);
@@ -670,6 +687,16 @@ function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,lr,li,rr,ri,m,ph,side,
       (anMode==3 || prom>1.35) ? anInsert(amp,f,clamp(q,1,1200),prom);
     );
     pr[i]=ph;pm[i]=m;ps[i]=side;i+=1;
+  );
+  // All-energy fallback uses absolute frequency, not a presumed pitch lattice.
+  anMode==4 ? (
+    i=max(1,ceil(lo/bin));while(i<=k)(
+      f=i*bin;
+      f>=beLow && f<beHigh ? (
+        idx=clamp(floor(beBins*log(f/beLow)/log(beHigh/beLow)),0,beBins-1);
+        beEnvFrame[idx]+=sqr(anMag[i])*win/nn/1.5;
+      );i+=1;
+    );
   );
   // Integrate unassigned spectral power rather than sampling a nearby floor.
   // Subtract narrow-peak main lobes with a smooth mask; envelope mode retains all.
@@ -827,9 +854,25 @@ function beFundamental() local(i,j,h,f,p,top,score,best,bestf,n,err,weight,lowHi
   beConfidence=best;
   best>0.58 ? bestf : 0;
 );
+// Pool broad energy without following individual harmonics. This fallback
+// tolerates chords, ensembles and unpitched audio, but does not claim
+// to separate individual sources or recover a physical body response.
+function beEnvelopeFrame() local(i,top,e,p,w,dbrel)(
+  top=0;i=0;loop(beBins,top=max(top,beEnvFrame[i]);i+=1;);
+  top>1e-10 ? (
+    beEnvFrames+=1;i=0;loop(beBins,
+      e=beEnvFrame[i]/top;
+      // Relative spectral energy, clipped at -60 dB. Silence contributes nothing.
+      e>1e-6 ? (
+        p=beEnvStats+2*i;w=clamp(sqrt(e),0.08,1);
+        p[]+=w*0.5*log(e);p[1]+=w;
+      );i+=1;
+    );
+  );
+);
 function beAccumulate() local(f,i,p,n,err,top,w,x,y,sw,sx,sy,sxx,sxy,slope,offset,d,k,b,frac,idx,
   pitchKey,novelty,weight,prior,harmonics,lo,hi,sm,den,ob,pp)(
-  beFrames+=1;
+  beFrames+=1;beEnvelopeFrame();
   // Pitches are scored at about 20 ms cadence. Retain observations for local motion.
   f=beFundamental();top=anCand[];
   f>0 ? (
@@ -1125,14 +1168,30 @@ function bmNext()(
     );
   );
 );
-function beFinish() local(i,j,k,p,q,w,den,v,lo,hi,supported,mu,var,conf,gain,base,best,slot,rank,total)(
+function beFinish() local(i,j,k,p,q,w,den,v,lo,hi,supported,mu,var,conf,gain,base,best,slot,rank,total,top)(
   // Smooth across adjacent fixed-frequency bins, but do not extrapolate
   // through long unsupported gaps or beyond the observed frequency span.
   supported=0;lo=beBins;hi=-1;i=0;
   loop(beBins,
     p=beStats+4*i;p[1]>0.05 ? (supported+=1;lo=min(lo,i);hi=max(hi,i););i+=1;
   );
-  beVoiced<2 || supported<3 ? (busy=0;status=-3;) : (
+  // Require a substantial fraction of usable frames, not just a lucky
+  // subharmonic estimate in a polyphonic mixture.
+  beFallback=beVoiced<max(3,ceil(0.30*beEnvFrames)) || supported<3;
+  beFallback ? (
+    memset(beStats,0,beBins*4);
+    supported=0;lo=beBins;hi=-1;i=0;
+    loop(beBins,
+      p=beEnvStats+2*i;
+      p[1]>0.05 ? (
+        q=beStats+4*i;q[]=p[];q[1]=p[1];q[3]=p[1];
+        supported+=1;lo=min(lo,i);hi=max(hi,i);
+      );i+=1;
+    );
+    // Preserve a stationary response; no same-pitch claims on fallback.
+    memset(bmObs,0,49*count);memset(bmPitch,0,128*48);
+  );
+  supported<1 || beEnvFrames<1 ? (busy=0;status=-3;) : (
     base=100;i=0;loop(beBins,
       v=den=0;j=max(lo,i-2);loop(max(0,min(hi,i+2)-j+1),
         p=beStats+4*j;
@@ -1142,9 +1201,9 @@ function beFinish() local(i,j,k,p,q,w,den,v,lo,hi,supported,mu,var,conf,gain,bas
         );j+=1;
       );
       p=beProfile+4*i;
-      i>=lo && i<=hi && den>0.08 ? (
+      i>=lo && i<=hi && den>0.01 ? (
         mu=v/den;conf=min(1,den/2);
-        p[]=clamp(mu,-1.6,1.6);p[1]=conf;
+        p[]=beFallback ? clamp(mu,-6.9,0) : clamp(mu,-1.6,1.6);p[1]=conf;
         p[2]=beCenter(i);p[3]=4.8;
         base=min(base,p[]);
       );i+=1;
@@ -1352,7 +1411,7 @@ function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,
       loop(pencilWin,
         p=audio+n*channels;x=p[];y=channels==2 ? p[1] : x;
         w=0.5-0.5*cos(2*$pi*i/pencilWin);
-        lr+=x*w*cr;li+=x*w*ci;rr+=y*w*cr;ri+=y*w*ci;
+        lr+=anGain*x*w*cr;li+=anGain*x*w*ci;rr+=anGain*y*w*cr;ri+=anGain*y*w*ci;
         a=cr*cs-ci*sn;ci=cr*sn+ci*cs;cr=a;
         n+=1;i+=1;
       );
@@ -1403,7 +1462,7 @@ function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,a
   bin=rate_in/diagFFT;j=0;
   loop(64,
     p=u+5*j; b=v+5*j;
-    diagTempMeta[4*j]>0 && diagTempMeta[4*j]!=3 && diagTempMeta[4*j]!=7 && (p[1]+b[1])>0.000001 ? (
+    diagTempMeta[4*j]>0 && diagTempMeta[4*j]!=3 && diagTempMeta[4*j]!=7 && (p[1]+b[1])*anGain>0.000001 ? (
       f=p[] && b[] ? p[]+(b[]-p[])*fr : max(p[],b[]);
       q=max(1,anMatch[j]);center=f/bin;
       spread=clamp(max(2,0.5*f/(q*bin)),2,12);
@@ -1498,6 +1557,7 @@ function publishAnalysis()(
       beBank[8*targetB]=1;beBank[8*targetB+1]=beVoiced;
       beBank[8*targetB+2]=beNotes;beBank[8*targetB+3]=beF0Min;
       beBank[8*targetB+4]=beF0Max;beBank[8*targetB+5]=beFrames;
+      beBank[8*targetB+6]=beFallback;beBank[8*targetB+7]=beEnvFrames;
     );
     diagInfo[4*targetB+1]=rate_in;
     diagInfo[4*targetB+2]=10*log10(max(0.000000001,diagResE/max(0.000000001,diagSrcE)));
@@ -1510,7 +1570,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,shar
   anStage==0 ? (
     memset(anCand,0,256);memset(anBroad,0,48);
     anMode==4 ? (
-      row%max(1,floor(0.02*rate_in/hop+0.5))==0 ? (anSpectrum(0);anSpectrum(1);anSpectrum(2);beAccumulate(););
+      row%max(1,floor(0.02*rate_in/hop+0.5))==0 ? (memset(beEnvFrame,0,beBins);anSpectrum(0);anSpectrum(1);anSpectrum(2);beAccumulate(););
     ) : (anSpectrum(0);anSpectrum(1);anSpectrum(2);anTrackRow(););
     row+=1;row>=count ? (anMode==4 ? beFinish() : anPrepareFinish(););
   ) : anStage==1 ? (
@@ -1537,7 +1597,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,shar
             q[1]<=0.000001 ? q[]=0;
           );
         );
-        e+=sqr(q[1]);
+        q[1]/=anGain;e+=sqr(q[1]);
         kind==1 && src[4]>0 ? localQ=bq*(clamp(src[4]/bq,0.25,4)^0.5);
         kind==2 && src[3]>0 ? localQ=clamp(src[3],bq*0.25,bq*4);
         kind==5 && src[3]>0 ? localQ=bq*clamp(src[3]/max(1,aqWork[j]),0.5,2)^0.5;
@@ -1551,7 +1611,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,shar
     );
     highest=max(highest,sqrt(e));centerRow(p);row+=1;
     row>=count ? (highest>0 ? diagStart() : (busy=0;status=-2;););
-  ) : anStage==8 ? bmNext() : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
+  ) : anStage==9 ? anScanLevel() : anStage==8 ? bmNext() : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
       anStage==3 ? diagFinalize() : publishAnalysis();
 );
 
@@ -2879,11 +2939,14 @@ gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 !editB && source==3 ? strcpy(#info,"A empty - drop WAV or open Tuning");
-busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : anStage==8 ? "Body motion" : "Diagnostic",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : anStage==8 ? bmKey : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : anStage==8 ? bmKeys : diagLen);
+busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : anStage==8 ? "Body motion" : anStage==9 ? "Checking WAV level" : "Diagnostic",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : anStage==8 ? bmKey : anStage==9 ? anScan : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : anStage==8 ? bmKeys : anStage==9 ? samples*channels : diagLen);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No confident resonances - previous map retained");
-status==-3 ? strcpy(#info,"Body estimate needs a pitched sample with several harmonics");
+status==-3 ? strcpy(#info,"No usable energy in body frequency range (100 Hz-12 kHz)");
+status==-4 ? strcpy(#info,"WAV contains digital silence");
+status==-5 ? strcpy(#info,"Unsupported WAV: use mono/stereo, 8-192 kHz");
+status==-6 ? strcpy(#info,"WAV too short or no audio data");
 function pageTitle(n)(
   n==0 ? "Play and import" : n==1 ? "Resonators" : n==2 ? "Crossfade" :
   n==3 ? "Levels and transitions" : n==4 ? "Input response" : "MIDI performance";
@@ -3333,6 +3396,7 @@ lane==8 ? (
     
   ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
   gfFit[] ? (
+    beBank[8*editB+6] ? sprintf(#diagText,"Spectral fallback (no reliable pitch lattice) / %.2f dB fit RMS",gfFit[4]) :
     gMotion[0]>=2 ? sprintf(#diagText,"Body motion: %d/%d keys / %.1f dB max change / %.2f dB fit RMS",gMotion[1],gMotion[],gMotion[2],gMotion[3]) :
     sprintf(#diagText,"Reference fit RMS %.2f dB (initial %.2f dB) / %d pitches / %.0f-%.0f Hz F0",gfFit[4],gfFit[5],beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4]);
     label(10,gh+161,#diagText);
@@ -3340,7 +3404,7 @@ lane==8 ? (
     beBank[8*editB] ? sprintf(#diagText,"Body estimate: %d pitch bins, %.0f-%.0f Hz F0 / %d voiced observations",beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4],beBank[8*editB+1]) :
     sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Map audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
     label(10,gh+161,#diagText);
-  ) : label(10,gh+161,status==-3 ? "Body estimate needs several clear harmonics; previous map retained." : "Import a WAV to enable source diagnostics.");
+  ) : label(10,gh+161,status==-3 ? "No usable body-band energy; previous map retained." : "Import a WAV to enable source diagnostics.");
 ) : (
 gseq=lane>=4; gcurve=lane==5 ? curve : seq; gn=gseq ? 257 : gcount; glimit=lane==2 ? 4 : 24;
 gpress && hit(10,137,gwidth,gh) && !busy && !pendingDrop && !manualRequest ? (
@@ -3639,7 +3703,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.3.0");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.3.1");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
@@ -3671,7 +3735,7 @@ importOpen ? (
     impRemove ? (ctrlSet(2,5);impRemove=0;importOpen=0;) : impRemove=1;gpress=0;
   );
   ink(0.59,0.66,0.68);label(ix+iw-170,iy+302,"Drop WAV also works");
-  status<0 ? (ink(0.88,0.62,0.49);label(ix+14,iy+321,status==-3 ? "Not enough clear harmonics; previous bank retained." : status==-2 ? "No confident resonances; previous bank retained." : "Could not open source WAV."););
+  status<0 ? (ink(0.88,0.62,0.49);label(ix+14,iy+321,status==-6 ? "WAV too short or empty." : status==-5 ? "Unsupported WAV: mono/stereo, 8-192 kHz." : status==-4 ? "WAV contains digital silence." : status==-3 ? "No usable body-band energy (100 Hz-12 kHz)." : status==-2 ? "No confident resonances; previous bank retained." : "Could not open source WAV."););
   gpress && !hit(ix,iy,iw,ih) ? importOpen=0;
   !importOpen ? impRemove=0;
   gpress=gright=0;
