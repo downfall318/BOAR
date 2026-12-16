@@ -2152,7 +2152,7 @@ resumeGain<1 ? (
 !pendingDrop && gfx_getdropfile(0,#droppedPath) ? (
   gfx_getdropfile(-1);
   pendingDrop=lane==7 && !browser ? 3 : 1+(slider59&1);
-  pendingDrop!=3 ? strcpy(#pdWav,#droppedPath);
+  pendingDrop!=3 ? (strcpy(#pdWav,#droppedPath);importOpen=0;);
 );
 // GUI variables are prefixed to avoid sharing DSP scratch registers.
 function ink(r,g,b)(gfx_set(r,g,b,1););
@@ -2539,7 +2539,7 @@ ctrlCols=gfx_h>=536+34+22*ctrlCount ? 1 : 2;
 ctrlRows=ceil(ctrlCount/ctrlCols);
 ctrlNeeded=34+22*ctrlRows;
 ctrlPanelH=!ctrlCollapsed && gfx_h>=536+ctrlNeeded ? ctrlNeeded : 0;
-!ctrlPanelH ? (ctrlMenu!=300 ? ctrlMenu=0;ctrlEdit=0;);
+!ctrlPanelH ? (ctrlMenu!=300 && ctrlMenu!=60 ? ctrlMenu=0;ctrlEdit=0;);
 uiOffset=0;uiMouseY=mouse_y;uiH=gfx_h;
 ink(0.105,0.125,0.15);uiRect(0,0,gfx_w,gfx_h);
 uiOffset=ctrlPanelH;uiMouseY=mouse_y-uiOffset;uiH=gfx_h-uiOffset;
@@ -2683,7 +2683,7 @@ mxOpen ? (
   mxConfirm && button(660,337,100,"Cancel",0) ? mxConfirm=0;
   ink(0.65,0.70,0.73);label(10,360,"Links work both ways. Select another source to edit its connections.");
 ) : (
-button(10,33,85,"Audition",browser) ? (sxListen=0;browser=!browser;solo=0;hearLive=1;);
+button(10,33,85,"Audition",browser) ? (sxListen=0;browser=!browser;solo=0;hearLive=1;slider60 ? ctrlSet(60,0););
 sprintf(#slotPage,"%02d-%02d",1+16*floor(selected/16),16+16*floor(selected/16));
 button(96,33,78,#slotPage,ctrlMenu==300) ? (
   dropdownOpen(300,96,56+uiOffset,120,3,"01-16|17-32|33-48|49-64");gpress=0;
@@ -2844,6 +2844,7 @@ button(532,59,80,"Sequence",lane==4) ? lane=4;
 button(605,59,58,"Fade",lane==5) ? lane=5;
 button(665,59,60,"Body",lane==6) ? lane=6;
 button(727,59,88,"Excitation",lane==7) ? lane=7;
+lane!=3 && slider60 ? ctrlSet(60,0);
 gwidth=max(1,gfx_w-20); gh=max(10,uiH-329-(bframes ? 61 : 0));
 ink(0.125,0.15,0.18); uiRect(10,137,gwidth,gh);
 ink(0.22,0.27,0.30);
@@ -2983,12 +2984,18 @@ lane==8 ? (
   button(245,279,120,"Reset bank",0) ? factoryBody();
   label(375,284,"MIDI string requires MIDI control On");
 ) : lane==3 ? (
-  // Direct monitor controls are visible even with the upper panel collapsed.
-  gDiagW=min(150,(gwidth-12)/4);
-  button(10,137,gDiagW,"Live resonators",slider60==0) ? (ctrlSet(60,0);gpress=0;);
-  button(10+gDiagW+4,137,gDiagW,"Source WAV",slider60==3) ? (ctrlSet(60,3);gpress=0;);
-  button(10+2*(gDiagW+4),137,gDiagW,beBank[8*editB] ? "Excitation est." : "Captured spectrum",slider60==4) ? (ctrlSet(60,4);gpress=0;);
-  button(10+3*(gDiagW+4),137,gDiagW,beBank[8*editB] ? "Removed color" : "Residual",slider60==5) ? (ctrlSet(60,5);gpress=0;);
+  // One listening selector. Import choices are kept out of the map.
+  strcpy(#mapListenOptions,beBank[8*editB] ?
+    "Live resonators|Map tones|Live + map tones|Source WAV|Excitation estimate|Removed coloration" :
+    "Live resonators|Map tones|Live + map tones|Source WAV|Captured spectrum|Residual");
+  ctrlCaption(#mapListenValue,#mapListenOptions,slider60);
+  ink(0.78,0.81,0.82);label(14,141,"Listen");
+  gListenW=min(235,max(100,gwidth-80));
+  button(72,137,gListenW,#mapListenValue,ctrlMenu==60) ? (
+    dropdownOpen(60,72,160+uiOffset,gListenW,5,#mapListenOptions);gpress=0;
+  );
+  ink(0.43,0.65,0.61);dropdownChevron(72+gListenW-14,148);
+  ink(0.56,0.63,0.66);label(72+gListenW+8,141,slider60>2 ? "Source diagnostic" : "Resonator playback");
   gPlotTop=165;gPlotH=max(1,gh-28);
   // Log-frequency overview. Click a track to select it.
   gd=14; gj=0;
@@ -3357,6 +3364,7 @@ importOpen ? (
     impRemove ? (ctrlSet(2,5);impRemove=0;importOpen=0;) : impRemove=1;gpress=0;
   );
   ink(0.59,0.66,0.68);label(ix+iw-170,iy+302,"Drop WAV also works");
+  status<0 ? (ink(0.88,0.62,0.49);label(ix+14,iy+321,status==-3 ? "Not enough clear harmonics; previous bank retained." : status==-2 ? "No confident resonances; previous bank retained." : "Could not open source WAV."););
   gpress && !hit(ix,iy,iw,ih) ? importOpen=0;
   !importOpen ? impRemove=0;
   gpress=gright=0;
