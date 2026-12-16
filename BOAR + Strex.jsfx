@@ -839,7 +839,7 @@ function pdExcVoice(p) local(at,n,fade,repeatNow,l,r,w,other,inc,edge,ratio,st)(
       edge=min(1,at/max(1,pdExcSR*0.002));
       !repeatNow ? edge*=min(1,(n-at)/fade);
       l*=edge;r*=edge;
-      inc=pdExcSR/srate*pdExcRate*ratio;
+      inc=pdExcModel>=2 && pdRemDone<pdRemRows ? 0 : pdExcSR/srate*pdExcRate*ratio;
       at+=inc;
       repeatNow && at>=n ? at=fade+(at-n)%max(1,n-fade);
       p[48]=at;
@@ -4097,7 +4097,7 @@ ctrlMenu && (gpress || gright) ? (
   gpress && mouse_x>=ctrlMenuX && mouse_x<ctrlMenuX+ctrlMenuW*ctrlMenuCols &&
     mouse_y>=ctrlMenuY && mouse_y<ctrlMenuY+ctrlMenuRows*21 ? (
     ctrlPicked=floor((mouse_x-ctrlMenuX)/ctrlMenuW)*ctrlMenuRows+floor((mouse_y-ctrlMenuY)/21);
-    ctrlPicked<=ctrlMenuLast ? (ctrlMenu==300 ? selected=ctrlPicked*16+selected%16 : ctrlMenu==359 ? ctrlSet(59,2*ctrlPicked+(slider59&1)) : ctrlSet(ctrlMenu,ctrlPicked););
+    ctrlPicked<=ctrlMenuLast ? (ctrlMenu==300 ? selected=ctrlPicked*16+selected%16 : ctrlMenu==359 ? ctrlSet(59,2*ctrlPicked+(slider59&1)) : ctrlMenu==360 ? (pdExcModel=ctrlPicked;pdExcRevision+=1;sliderchange(-1);) : ctrlSet(ctrlMenu,ctrlPicked););
   );
   ctrlMenu=gpress=gright=gdrag=0;
 );
@@ -4766,15 +4766,10 @@ pdPage==3 ? (
   label(450,sxY+35,#pdExcInfo);
   ctrlCaption(#pdExcModelName,"Original|Remodeled|Neutral|MIDI cycle|Hybrid",pdExcModel);
   sprintf(#pdExcModelText,"Model: %s",#pdExcModelName);
-  button(650,sxY+31,155,#pdExcModelText,pdExcModel>=2) ? (
-    sprintf(#pdExcMenu,"%sOriginal|%sRemodeled|%sNeutral|%sMIDI cycle|%sHybrid",
-      pdExcModel==0 ? "!" : "",pdExcModel==1 ? "!" : "",pdExcModel==2 ? "!" : "",pdExcModel==3 ? "!" : "",pdExcModel==4 ? "!" : "");
-    gfx_x=650;gfx_y=sxY+54+uiOffset;pdExcModelPick=gfx_showmenu(#pdExcMenu);
-    pdExcModelPick>0 && pdExcModelPick<=5 ? (
-      pdExcModel=pdExcModelPick-1;pdExcRevision+=1;sliderchange(-1);
-    );
-    gpress=0;
+  button(650,sxY+31,155,#pdExcModelText,ctrlMenu==360) ? (
+    dropdownOpen(360,650,sxY+54+uiOffset,155,4,"Original|Remodeled|Neutral|MIDI cycle|Hybrid");gpress=0;
   );
+  ink(0.43,0.65,0.61);dropdownChevron(791,sxY+42);
   button(10,sxY+60,97,"One-shot",pdExcMode==0) ? (pdExcMode=0;sliderchange(-1););
   button(107,sxY+60,97,"Sustain",pdExcMode==1) ? (pdExcMode=1;sliderchange(-1););
   button(204,sxY+60,97,"Loop",pdExcMode==2) ? (pdExcMode=2;sliderchange(-1););
@@ -4985,7 +4980,7 @@ ctrlMenu ? (
   ctrlOption=0;loop(ctrlMenuLast+1,
     ctrlOX=ctrlMenuX+floor(ctrlOption/ctrlMenuRows)*ctrlMenuW;
     ctrlOY=ctrlMenuY+(ctrlOption%ctrlMenuRows)*21;
-    ctrlOption==(ctrlMenu==300 ? floor(selected/16) : ctrlMenu==359 ? floor(slider59/2) : slider(ctrlMenu)) ? ink(0.22,0.37,0.35) :
+    ctrlOption==(ctrlMenu==300 ? floor(selected/16) : ctrlMenu==359 ? floor(slider59/2) : ctrlMenu==360 ? pdExcModel : slider(ctrlMenu)) ? ink(0.22,0.37,0.35) :
       hit(ctrlOX,ctrlOY,ctrlMenuW,21) ? ink(0.19,0.25,0.28) : ink(0.17,0.21,0.25);
     uiRect(ctrlOX,ctrlOY,ctrlMenuW-1,20);
     ctrlCaption(#ctrlOptionText,#ctrlOptions,ctrlOption);
