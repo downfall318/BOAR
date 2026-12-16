@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.5.2 FFT EEL2 syntax repair | MIT | downfall318/BOAR
+// v3.6.0 FFT excitation-resonance reconstruction | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -66,7 +66,7 @@ slider56:0<-100,100,0.1>Wheel to position (%)
 slider57:0<-100,100,0.1>Wheel to crossfade (%)
 slider58:0<0,4,1{Hybrid,Modal,Spectral envelope,Spectral motion,Body estimate}>Analysis for next import
 slider59:0<0,33,1{A,B,A link 1,B link 1,A link 2,B link 2,A link 3,B link 3,A link 4,B link 4,A link 5,B link 5,A link 6,B link 6,A link 7,B link 7,A link 8,B link 8,A link 9,B link 9,A link 10,B link 10,A link 11,B link 11,A link 12,B link 12,A link 13,B link 13,A link 14,B link 14,A link 15,B link 15,A link 16,B link 16}>Drop destination and link
-slider60:0<0,5,1{Live resonators,Listen to map,Live plus map,Source WAV,Captured spectrum,Residual}>Audition
+slider60:0<0,6,1{Live resonators,Listen to map,Live plus map,Source WAV,Excitation or captured spectrum,Reconstruction or residual,Reconstruction error}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
 // Keep legacy envelope numbering intact.
@@ -488,6 +488,9 @@ acPairs=14606000;acUsed=14606100;acRate=14606200;acPrev=14606300;
 acCol=14606400;acBest=14606700;acKeys=14607000;
 acMeta=14611000;acBank=14612000;acLive=14619000;acSlew=14619200;
 acStride=3072;acMetaStride=32;acMax=12;acEnabled=1;
+// Additional stereo reconstruction per bank, independent modal render scratch.
+rcStore=14630000;rcCoeff=15680000;rcState=15680600;rcPairs=15681000;
+rcPaired=15681200;rcInfo=15681300;rcInv=15700000;rcStride=524288;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -566,7 +569,7 @@ function defaults() local(i,p)(
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 // Two identical endpoints keep the normal editor usable with no recording.
 function manualBank(side) local(j,ptr,t,h)(
-  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);memset(bmInfo+8*side,0,8);memset(acMeta+acMetaStride*side,0,acMetaStride);memset(acSlew+acMax*side,0,acMax);diagInfo[side*4]=0;
+  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);memset(bmInfo+8*side,0,8);memset(acMeta+acMetaStride*side,0,acMetaStride);memset(acSlew+acMax*side,0,acMax);diagInfo[side*4]=0;rcInfo[side*4]=0;
   ptr=side ? secondary : active;
   t=side ? secondTune : tuning;
   memset(ptr,0,640);
@@ -1638,14 +1641,90 @@ function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,
 // Projection diagnostic: original stereo phase is preserved by a symmetric
 // STFT mask around retained narrow tracks. Broad envelope bands deliberately
 // remain in the residual: this is tonal coverage, not an independent resynthesis.
+// Set up pairs in native map order, not the frequency-bin ordering.
+function rcSetup() local(i,j,a,b,aa,bb,p)(
+  rcModes=0;i=0;loop(64,anRank[i]>=0 ? rcModes=i+1;i+=1;);
+  rcPairCount=0;memset(rcPaired,0,64);
+  i=0;loop(acCount,
+    a=acPairs[2*i];b=acPairs[2*i+1];aa=bb=-1;j=0;
+    loop(rcModes,anRank[j]==a ? aa=j;anRank[j]==b ? bb=j;j+=1;);
+    aa>=0 && bb>=0 ? (
+      p=rcPairs+5*rcPairCount;p[]=aa;p[1]=bb;p[2]=i;
+      rcPaired[aa]=rcPaired[bb]=1;rcPairCount+=1;
+    );i+=1;
+  );
+);
+// Use the rendered map (frequency, strength, measured Q) at the source
+// rate. These are the same normalized modal coefficients as the live DSP.
+function rcCoeffs(at) local(i,u,v,z,p,b,f,q,g,a,r,k,j,frac,rate,x,y)(
+  at=clamp(at,0,count-1);z=at-floor(at);
+  u=work+320*floor(at);v=work+320*min(count-1,floor(at)+1);
+  i=0;loop(rcModes,
+    p=rcCoeff+8*i;b=u+5*i;
+    f=b[]+z*(v[5*i]-b[]);g=b[1]+z*(v[5*i+1]-b[1]);
+    q=qWork[64*floor(at)+i]+z*(qWork[64*min(count-1,floor(at)+1)+i]-qWork[64*floor(at)+i]);
+    f<12 || f>=0.46*rate_in ? g=0;
+    a=2*$pi*clamp(f,12,0.46*rate_in)/rate_in;
+    r=exp(-a/(2*clamp(q,0.65,4000)));
+    p[]=a;p[1]=r;p[2]=modalCenterGain(a,r);p[3]=max(0,g);
+    p[4]=r*cos(a);p[5]=r*sin(a);i+=1;
+  );
+  frac=at*(bmKeys-1)/max(1,count-1);k=min(bmKeys-2,floor(frac));frac-=k;
+  j=0;loop(rcPairCount,
+    p=rcPairs+5*j;i=p[2];
+    rate=acKeys[acMax*k+i]+frac*(acKeys[acMax*(k+1)+i]-acKeys[acMax*k+i]);
+    x=rcCoeff+8*p[];y=rcCoeff+8*p[1];
+    x[3]<=0 || y[3]<=0 ? rate=0;
+    a=rate/rate_in;p[3]=cos(a);p[4]=sin(a);j+=1;
+  );
+);
+// Exact frozen-time complex response for this nominal network. The
+// separate forward renderer below is time-domain, not an STFT identity.
+function rcTransfer(w) local(i,p,q,t,a,b,zr,zi)(
+  zr=zi=0;i=0;loop(rcModes,
+    p=rcCoeff+8*i;
+    !rcPaired[i] && p[3]>0 ? (
+      fitModal(p[],p[1],w);
+      zr+=fitRe*p[2]*p[3];zi+=fitIm*p[2]*p[3];
+    );i+=1;
+  );
+  i=0;loop(rcPairCount,
+    t=rcPairs+5*i;p=rcCoeff+8*t[];q=rcCoeff+8*t[1];
+    p[3]>0 || q[3]>0 ? (
+      acBranch(p[],p[1],q[],q[1],p[2],q[2],p[3],q[3],t[3],t[4],w);
+      a=acRe;b=acIm;
+      acBranch(-p[],p[1],-q[],q[1],p[2],q[2],p[3],q[3],t[3],t[4],w);
+      zr+=(a+acRe)*0.5;zi+=(b+acIm)*0.5;
+    );i+=1;
+  );rcRe=zr;rcIm=zi;
+);
+function rcBeginFrame()(
+  rcCoeffs((diagFrame+diagFFT/2)/hop);
+  rcBin=0;anStage=10;
+);
+function rcInverse() local(k,n,w,h2,f,reg,den)(
+  // Bounded inverse H* / (|H|^2 + lambda^2). The denominator also
+  // limits inverse boost to 8x. Outside the body band use more damping.
+  n=min(256,diagFFT/2+1-rcBin);k=rcBin;
+  loop(n,
+    w=2*$pi*k/diagFFT;f=k*rate_in/diagFFT;
+    rcTransfer(w);h2=sqr(rcRe)+sqr(rcIm);
+    reg=f<beLow || f>min(beHigh,0.46*rate_in) ? 0.08 : 0.025;
+    den=max(0.000000000001,max(h2+reg*reg,sqrt(h2)/8));
+    rcInv[2*k]=rcRe/den;
+    rcInv[2*k+1]=k==0 || k==diagFFT/2 ? 0 : -rcIm/den;
+    k+=1;
+  );rcBin+=n;
+  rcBin>=diagFFT/2+1 ? anStage=2;
+);
 function diagStart()(
   diagLen=min(samples,diagCap);diagFFT=64;
   while(diagFFT<min(8192,max(1024,rate_in*0.085)))(diagFFT*=2;);
   diagHop=diagFFT/4;diagFrame=-diagFFT+diagHop;
   memset(diagWork,0,2*diagLen);memset(diagWeight,0,diagLen);
-  anStage=2;
+  anMode==4 ? (rcSetup();rcPeak=rcExcE=0;rcBeginFrame();) : anStage=2;
 );
-function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,at,fr,u,v,idx,k0,k1,conf,loggain,bmk,bmf,bmd0,bmd1)(
+function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,at,fr,u,v,aInv,bInv)(
   // Frame position refers to the center of the Hann analysis window.
   at=clamp((diagFrame+diagFFT/2)/hop,0,count-1);
   fr=at-floor(at);u=work+320*floor(at);v=work+320*min(count-1,floor(at)+1);
@@ -1665,27 +1744,6 @@ function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,a
       );
     );j+=1;
   );
-  anMode==4 ? (
-    bmf=at*(bmKeys-1)/max(1,count-1);bmk=min(bmKeys-2,floor(bmf));bmf-=bmk;
-    // Attenuation-only, zero-phase inverse coloration estimate.
-    // Unobserved bands remain untouched rather than being invented.
-    i=0;loop(diagFFT/2+1,
-      idx=beIndex(i*bin);k0=floor(idx);k1=k0+1;z=idx-k0;
-      conf=loggain=0;
-      k0>=0 && k0<beBins ? (
-        p=beProfile+4*k0;w=(1-z)*p[1];conf+=w;
-        bmd0=bmDelta[beBins*bmk+k0];bmd1=bmDelta[beBins*(bmk+1)+k0];
-        loggain+=w*(p[]-beFloor+bmd0+bmf*(bmd1-bmd0));
-      );
-      k1>=0 && k1<beBins ? (
-        p=beProfile+4*k1;w=z*p[1];conf+=w;
-        bmd0=bmDelta[beBins*bmk+k1];bmd1=bmDelta[beBins*(bmk+1)+k1];
-        loggain+=w*(p[]-beFloor+bmd0+bmf*(bmd1-bmd0));
-      );
-      anMask[i]=exp(-clamp(loggain,0,2.072327));
-      i+=1;
-    );
-  );
   i=0;loop(diagFFT,
     n=diagFrame+i;x=y=0;
     n>=0 && n<diagLen ? (
@@ -1696,7 +1754,13 @@ function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,a
   );
   fft(anFFT,diagFFT);fft_permute(anFFT,diagFFT);
   i=0;loop(diagFFT,
-    m=anMask[min(i,diagFFT-i)];anFFT[2*i]*=m;anFFT[2*i+1]*=m;i+=1;
+    k=min(i,diagFFT-i);
+    anMode==4 ? (
+      x=anFFT[2*i];y=anFFT[2*i+1];
+      aInv=rcInv[2*k];bInv=rcInv[2*k+1]*(i>diagFFT/2 ? -1 : 1);
+      anFFT[2*i]=x*aInv-y*bInv;anFFT[2*i+1]=x*bInv+y*aInv;
+    ) : (m=anMask[k];anFFT[2*i]*=m;anFFT[2*i+1]*=m;);
+    i+=1;
   );
   fft_ipermute(anFFT,diagFFT);ifft(anFFT,diagFFT);
   i=0;loop(diagFFT,
@@ -1708,7 +1772,7 @@ function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,a
     );i+=1;
   );
   diagFrame+=diagHop;
-  diagFrame>=diagLen ? (diagWrite=0;diagSrcE=diagResE=0;anStage=3;);
+  diagFrame>=diagLen ? (diagWrite=0;diagSrcE=diagResE=0;anStage=3;) : anMode==4 ? rcBeginFrame();
 );
 function diagFinalize() local(i,n,p,d,x,y,a,b,w)(
   d=diagStore+targetB*4*diagCap;diagInfo[targetB*4]=0;
@@ -1718,10 +1782,42 @@ function diagFinalize() local(i,n,p,d,x,y,a,b,w)(
     w=max(0.000000001,diagWeight[n]);a=diagWork[2*n]/w;b=diagWork[2*n+1]/w;
     d[2*n]=x;d[2*n+1]=y;
     d[2*diagCap+2*n]=a;d[2*diagCap+2*n+1]=b;
-    diagSrcE+=x*x+y*y;diagResE+=sqr(x-a)+sqr(y-b);i+=1;
+    diagSrcE+=x*x+y*y;
+    anMode==4 ? (
+      rcPeak=max(rcPeak,max(max(abs(x),abs(y)),max(abs(a),abs(b))));rcExcE+=a*a+b*b;
+    ) : diagResE+=sqr(x-a)+sqr(y-b);
+    i+=1;
   );
   diagWrite+=i;
-  diagWrite>=diagLen ? anStage=4;
+  diagWrite>=diagLen ? (
+    anMode==4 ? (rcWrite=0;diagResE=0;memset(rcState,0,4*64);anStage=11;) : anStage=4;
+  );
+);
+// Independent forward render: drive the time-varying modal recurrence
+// with the estimated excitation, starting from zero stored energy.
+function rcRender() local(n,i,j,p,q,t,u,c,d,a,b,x,y,ol,orr,erL,erR,dst,src,exc,nn)(
+  src=diagStore+targetB*4*diagCap;exc=src+2*diagCap;dst=rcStore+targetB*rcStride;
+  nn=min(512,diagLen-rcWrite);n=rcWrite;
+  loop(nn,
+    n%32==0 ? rcCoeffs(n/hop);
+    x=exc[2*n];y=exc[2*n+1];
+    j=0;loop(rcPairCount,
+      t=rcPairs+5*j;p=rcState+4*t[];q=rcState+4*t[1];c=t[3];d=t[4];i=0;
+      loop(4,a=p[i];p[i]=c*a+d*q[i];q[i]=c*q[i]-d*a;i+=1;);j+=1;
+    );
+    ol=orr=0;i=0;loop(rcModes,
+      p=rcState+4*i;q=rcCoeff+8*i;c=q[4];d=q[5];
+      a=p[];b=p[2];
+      p[]=c*a-d*p[1]+x*q[2];p[1]=d*a+c*p[1];
+      p[2]=c*b-d*p[3]+y*q[2];p[3]=d*b+c*p[3];
+      ol+=p[]*q[3];orr+=p[2]*q[3];i+=1;
+    );
+    dst[2*n]=ol;dst[2*n+1]=orr;
+    erL=src[2*n]-ol;erR=src[2*n+1]-orr;
+    diagResE+=erL*erL+erR*erR;
+    rcPeak=max(rcPeak,max(max(abs(ol),abs(orr)),max(abs(erL),abs(erR))));n+=1;
+  );rcWrite+=nn;
+  rcWrite>=diagLen ? anStage=4;
 );
 function acPublish() local(i,j,k,p,a,b,aa,bb)(
   p=acMeta+acMetaStride*targetB;
@@ -1764,6 +1860,10 @@ function publishAnalysis()(
       beBank[8*targetB+4]=beF0Max;beBank[8*targetB+5]=beFrames;
       beBank[8*targetB+6]=beFallback;beBank[8*targetB+7]=beEnvFrames;
     );
+    rcInfo[4*targetB]=anMode==4;
+    rcInfo[4*targetB+1]=min(0.5,0.9/max(0.000000001,rcPeak));
+    rcInfo[4*targetB+2]=10*log10(max(0.000000001,diagResE/max(0.000000001,diagSrcE)));
+    rcInfo[4*targetB+3]=10*log10(max(0.000000001,rcExcE/max(0.000000001,diagSrcE)));
     diagInfo[4*targetB+1]=rate_in;
     diagInfo[4*targetB+2]=10*log10(max(0.000000001,diagResE/max(0.000000001,diagSrcE)));
     diagInfo[4*targetB+3]=samples>diagLen;
@@ -1816,7 +1916,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,shar
     );
     highest=max(highest,sqrt(e));centerRow(p);row+=1;
     row>=count ? (highest>0 ? diagStart() : (busy=0;status=-2;););
-  ) : anStage==9 ? anScanLevel() : anStage==8 ? bmNext() : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
+  ) : anStage==11 ? rcRender() : anStage==10 ? rcInverse() : anStage==9 ? anScanLevel() : anStage==8 ? bmNext() : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
       anStage==3 ? diagFinalize() : publishAnalysis();
 );
 
@@ -1995,7 +2095,7 @@ function runControlAction()(
     slider26=0;slider28=0;slider31=0;clockpos=0;
     sliderchange(-1);
   );
-  slider2==5 ? (busy=0;diagInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(bmInfo+8,0,8);memset(acMeta+acMetaStride,0,acMetaStride);memset(acSlew+acMax,0,acMax);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
+  slider2==5 ? (busy=0;diagInfo[4]=0;rcInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(bmInfo+8,0,8);memset(acMeta+acMetaStride,0,acMetaStride);memset(acSlew+acMax,0,acMax);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
   slider2==1 || slider2==4 ? startanalysis(padOpenSource());
   slider2==3 ? (memset(voices,0,6144); panic(););
   slider2!=0 ? (slider2=0; sliderchange(slider2););
@@ -2128,7 +2228,7 @@ file_avail(0)>0 || !pdReading ? file_var(0,acVersion);
 acVersion==1 ? (file_var(0,acEnabled);file_mem(0,acMeta,2*acMetaStride);file_mem(0,acBank,2*acStride);) : (acEnabled=1;memset(acMeta,0,2*acMetaStride););
 memset(acSlew,0,2*acMax);
 // Diagnostic audio is transient; recall the analysis but re-import for A/B listening.
-file_avail(0)>=0 ? (memset(diagInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
+file_avail(0)>=0 ? (memset(diagInfo,0,8);memset(rcInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
 @slider
 showControls();
 runControlAction();
@@ -2701,9 +2801,18 @@ diagMonitor && diagInfo[4*diagSide]>0 ? (
   diagPtr+=2*diagCap;
   diagPL=diagPtr[2*diagI]+diagF*(diagPtr[2*diagJ]-diagPtr[2*diagI]);
   diagPR=diagPtr[2*diagI+1]+diagF*(diagPtr[2*diagJ+1]-diagPtr[2*diagI+1]);
-  diagFade=0.5*clamp(min(diagAt,diagN-1-diagAt)/max(1,diagRate*0.005),0,1);
-  spl0=diagFade*(diagMode==3 ? diagL : diagMode==4 ? diagPL : diagL-diagPL);
-  spl1=diagFade*(diagMode==3 ? diagR : diagMode==4 ? diagPR : diagR-diagPR);
+  diagIsRecon=rcInfo[4*diagSide]>0;
+  diagFade=(diagIsRecon ? rcInfo[4*diagSide+1] : 0.5)*clamp(min(diagAt,diagN-1-diagAt)/max(1,diagRate*0.005),0,1);
+  diagIsRecon ? (
+    diagPtr=rcStore+rcStride*diagSide;
+    diagRL=diagPtr[2*diagI]+diagF*(diagPtr[2*diagJ]-diagPtr[2*diagI]);
+    diagRR=diagPtr[2*diagI+1]+diagF*(diagPtr[2*diagJ+1]-diagPtr[2*diagI+1]);
+    spl0=diagFade*(diagMode==3 ? diagL : diagMode==4 ? diagPL : diagMode==5 ? diagRL : diagL-diagRL);
+    spl1=diagFade*(diagMode==3 ? diagR : diagMode==4 ? diagPR : diagMode==5 ? diagRR : diagR-diagRR);
+  ) : (
+    spl0=diagFade*(diagMode==3 ? diagL : diagMode==4 ? diagPL : diagL-diagPL);
+    spl1=diagFade*(diagMode==3 ? diagR : diagMode==4 ? diagPR : diagR-diagPR);
+  );
   diagAt+=diagRate/srate;
 ) : diagMonitor ? (spl0=spl1=0;);
 diagWas=diagMonitor;diagLastSide=diagSide;
@@ -3179,7 +3288,7 @@ gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 !editB && source==3 ? strcpy(#info,"A empty - drop WAV or open Tuning");
-busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : anStage==8 ? "Body motion" : anStage==9 ? "Checking WAV level" : "Diagnostic",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : anStage==8 ? bmKey : anStage==9 ? anScan : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : anStage==8 ? bmKeys : anStage==9 ? samples*channels : diagLen);
+busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : anStage==8 ? "Body motion" : anStage==9 ? "Checking WAV level" : anStage==10 ? "Inverse filtering" : anStage==11 ? "Reconstructing" : "Diagnostic",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : anStage==8 ? bmKey : anStage==9 ? anScan : anStage==10 ? max(0,diagFrame) : anStage==11 ? rcWrite : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : anStage==8 ? bmKeys : anStage==9 ? samples*channels : diagLen);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No confident resonances - previous map retained");
@@ -3238,7 +3347,7 @@ mxOpen ? (
     );
     mxI+=1;
   );
-  ink(0.44,0.68,0.63);label(575,43,"FFT v3.5.2");
+  ink(0.44,0.68,0.63);label(575,43,"FFT v3.6.0");
   ink(0.69,0.74,0.76);label(520,70,"Choose a source, then set its links.");
   label(520,90,"Destination bank is independent.");
   ink(0.55,0.75,0.69);label(520,216,#mxRead);
@@ -3562,13 +3671,14 @@ lane==8 ? (
 ) : lane==3 ? (
   // One listening selector. Import choices are kept out of the map.
   strcpy(#mapListenOptions,beBank[8*editB] ?
-    "Live resonators|Map tones|Live + map tones|Source WAV|Excitation estimate|Removed coloration" :
+    "Live resonators|Map tones|Live + map tones|Source WAV|Excitation estimate|Reconstructed WAV|Reconstruction error" :
     "Live resonators|Map tones|Live + map tones|Source WAV|Captured spectrum|Residual");
+  !beBank[8*editB] && slider60>5 ? ctrlSet(60,5);
   ctrlCaption(#mapListenValue,#mapListenOptions,slider60);
   ink(0.78,0.81,0.82);label(14,141,"Listen");
   gListenW=min(235,max(100,gwidth-80));
   button(72,137,gListenW,#mapListenValue,ctrlMenu==60) ? (
-    dropdownOpen(60,72,160+uiOffset,gListenW,5,#mapListenOptions);gpress=0;
+    dropdownOpen(60,72,160+uiOffset,gListenW,beBank[8*editB] ? 6 : 5,#mapListenOptions);gpress=0;
   );
   ink(0.43,0.65,0.61);dropdownChevron(72+gListenW-14,148);
   ink(0.56,0.63,0.66);label(72+gListenW+8,141,slider60>2 ? "Source diagnostic" : "Resonator playback");
@@ -3648,6 +3758,7 @@ lane==8 ? (
     beBank[8*editB+6] ? sprintf(#diagText,"Spectral fallback (no reliable pitch lattice) / %.2f dB fit RMS",gfFit[4]) :
     gMotion[0]>=2 ? sprintf(#diagText,"Motion %d/%d keys / poles %d / coupled %d / %.2f dB RMS",gMotion[1],gMotion[],gMotion[4],acMeta[acMetaStride*editB+1],gMotion[3]) :
     sprintf(#diagText,"Reference fit RMS %.2f dB (initial %.2f dB) / %d pitches / %.0f-%.0f Hz F0",gfFit[4],gfFit[5],beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4]);
+    rcInfo[4*editB] && diagInfo[4*editB]>0 ? sprintf(#diagText,"Reconstruction error %.1f dB rel. / Excitation RMS %+.1f dB / %d coupled keys%s",rcInfo[4*editB+2],rcInfo[4*editB+3],acMeta[acMetaStride*editB+1],diagInfo[4*editB+3] ? " / partial" : "");
     label(10,gh+161,#diagText);
   ) : diagInfo[4*editB]>0 ? (
     beBank[8*editB] ? sprintf(#diagText,"Body estimate: %d pitch bins, %.0f-%.0f Hz F0 / %d voiced observations",beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4],beBank[8*editB+1]) :
@@ -3952,7 +4063,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.5.2");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.6.0");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
