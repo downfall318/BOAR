@@ -308,7 +308,7 @@ pdFitStats=16610000;pdFitFFT=16646144;pdFitParams=16636000;pdFitBest=16636016;
   pdFitNote=60;pdFitAuto=1;pdFitT60=2;pdFitLoss=0.096;pdFitDisp=pdFitTune=pdFitBridge=0;
 );
 function pdFitInvalidate()(
-  pdFitValid=pdFitUse=pdFitRun=0;pdFitStatus=0;
+  pdFitValid=pdFitUse=pdFitRun=0;pdFitStatus=0;pdFitF0=pdFitBefore=pdFitAfter=0;
 );
 function pdFitUnpack(ptr,n,k) local(j,a,b,c,d)(
   j=(n-k)%n;a=ptr[2*k];b=ptr[2*k+1];c=ptr[2*j];d=ptr[2*j+1];
@@ -370,7 +370,7 @@ function pdFitCost(par) local(k,p,w,omega,delay,g,c,a,ar,ai,den,dr,di,fr,fi,lr,l
   // Match the exact symmetric 3-tap loss and first-order allpass in
   // pdString at a reference pitch. Fractional delay is approximated here
   // by its continuous phase; live delay interpolation is not modeled.
-  f0=pdFitF0*2^(par[3]/1200);a=par[2];c=par[4];
+  f0=pdFitTrialF0*2^(par[3]/1200);a=par[2];c=par[4];
   delay=max(5,pdExcSR/f0)-(1-a)/(1+a);
   g=exp(-6.907755/(max(0.05,par[])*f0));sum=sq=0;k=1;
   loop(pdFitSize/2-1,
@@ -410,7 +410,7 @@ function pdFitStart() local(side,n,i,j,ok,lo,hi)(
     );
     ok ? (
       lo=beBank[8*side+3];hi=beBank[8*side+4];
-      pdFitF0=pdFitAuto && lo>0 && hi>=lo && hi/lo<1.15 && !beBank[8*side+6] ?
+      pdFitTrialF0=pdFitAuto && lo>0 && hi>=lo && hi/lo<1.15 && !beBank[8*side+6] ?
         sqrt(lo*hi) : 440*2^((pdFitNote-69)/12);
       pdFitSize=pdExcSR<=48000 ? 4096 : 8192;
       pdFitHop=max(1,floor(pdExcN/64));
@@ -431,8 +431,8 @@ function pdFitStep() local(i,j,x,score,stepv)(
       pdFitPrepare();
       pdFitBins<8 || pdFitWeight<0.001 ? (pdFitRun=0;pdFitStatus=-3;) : (
         pdFitBest[]=0.4+7*pd[14];pdFitBest[1]=0.24*(1-pd[18]);
-        pdFitBest[2]=pdFitBest[3]=0;pdFitBest[4]=0.08*mxCfg[];
-        pdFitScore=pdFitCost(pdFitBest);pdFitBefore=sqrt(pdFitRaw)*20/log(10);
+        pdFitBest[2]=pdFitBest[3]=0;pdFitBest[4]=pdFitBound(4,0.08*mxCfg[]);
+        pdFitScore=pdFitCost(pdFitBest);pdFitTrialBefore=sqrt(pdFitRaw)*20/log(10);
         pdFitRawBest=pdFitRaw;
         pdFitIter=pdFitDim=pdFitSign=0;pdFitRun=2;
       );
@@ -449,8 +449,9 @@ function pdFitStep() local(i,j,x,score,stepv)(
     pdFitSign+=1;pdFitSign>=2 ? (pdFitSign=0;pdFitDim+=1;);
     pdFitDim>=5 ? (pdFitDim=0;pdFitIter+=1;);
     pdFitIter>=6 ? (
-      pdFitAfter=sqrt(pdFitRawBest)*20/log(10);pdFitRun=0;
-      pdFitAfter<pdFitBefore-0.05 ? (
+      pdFitTrialAfter=sqrt(pdFitRawBest)*20/log(10);pdFitRun=0;
+      pdFitTrialAfter<pdFitTrialBefore-0.05 ? (
+        pdFitBefore=pdFitTrialBefore;pdFitAfter=pdFitTrialAfter;pdFitF0=pdFitTrialF0;
         pdFitT60=pdFitBest[];pdFitLoss=pdFitBest[1];pdFitDisp=pdFitBest[2];
         pdFitTune=pdFitBest[3];pdFitBridge=pdFitBest[4];
         pdFitValid=1;pdFitUse=1;pdFitStatus=2;sliderchange(-1);
@@ -4537,7 +4538,7 @@ pdPage==3 ? (
   pdFitNote=floor(pdFitUI[]+0.5);
   ink(0.73,0.79,0.80);
   sprintf(#pdFitLine,"Reference %.1f Hz  |  T60 %.2f s  |  Loss %.3f  |  Dispersion %.3f  |  Tune %+.1f ct  |  Bridge %.1f%%",
-    pdFitF0,pdFitT60,pdFitLoss,pdFitDisp,pdFitTune,100*pdFitBridge);
+    pdFitRun ? pdFitTrialF0 : pdFitF0,pdFitT60,pdFitLoss,pdFitDisp,pdFitTune,100*pdFitBridge);
   label(10,sxY+65,#pdFitLine);
   pdFitRun==1 ? sprintf(#pdFitMsg,"Analyzing reference %d / %d",pdFitFrame,pdFitFrames) :
   pdFitRun==2 ? sprintf(#pdFitMsg,"Fitting string and bridge %d / 60",pdFitIter*10+pdFitDim*2+pdFitSign) :
@@ -4545,7 +4546,7 @@ pdPage==3 ? (
   pdFitStatus==-1 ? strcpy(#pdFitMsg,"Capture a bank's Body estimate excitation first (not a standalone WAV).") :
   pdFitStatus==-2 ? strcpy(#pdFitMsg,"Reference changed; recapture the bank before fitting.") :
   pdFitStatus==-3 ? strcpy(#pdFitMsg,"Insufficient coherent spectral evidence.") :
-  pdFitStatus==-4 ? strcpy(#pdFitMsg,"No meaningful improvement; previous settings retained.") :
+  pdFitStatus==-4 ? sprintf(#pdFitMsg,"No meaningful improvement (%.2f -> %.2f dB); prior settings retained.",pdFitTrialBefore,pdFitTrialAfter) :
   strcpy(#pdFitMsg,"Use a steady single-note sample; adjust reference note for unpitched / ambiguous material.");
   label(10,sxY+94,#pdFitMsg);
 ) : pdPage==2 ? (
