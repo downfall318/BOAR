@@ -83,5 +83,27 @@ int main(){
   var("pdExcMode")=2;midi(144,60,100);
   for(int i=0;i<220;i++)block();
   assert(cursor(0)<var("pdExcN")&&cursor(0)>0);
+  // Build the procedural model from the known anti-phase, decaying fixture.
+  midi(176,120,0);block();
+  var("pdExcModel")=1;
+  for(int i=0;i<1000&&var("pdRemDone")<var("pdRemRows");i++)block();
+  assert(var("pdRemRows")==101&&var("pdRemDone")==var("pdRemRows"));
+  auto feature=[&](int row,int band,int field){
+    double x=0;ysfx_read_vmem(f,int(var("pdRemMap"))+48*row+6*band+field,&x,1);
+    assert(std::isfinite(x));return x;
+  };
+  assert(std::abs(feature(5,1,4)-150)<20);
+  assert(std::abs(feature(5,3,4)-700)<25);
+  assert(feature(5,1,2)>feature(50,1,2)*10);
+  assert(std::abs(std::abs(feature(5,1,5))-3.141592653589793)<0.1);
+  var("pdExcMode")=2;midi(144,60,100);double modelPower=0;
+  for(int i=0;i<180;i++){block();modelPower+=std::pow(var("pdRemL"),2)+std::pow(var("pdRemR"),2);}
+  assert(modelPower>1e-8&&std::isfinite(modelPower));
+  midi(176,120,0);block();
+  auto modelState=ysfx_save_state(f);assert(modelState);ysfx_free(f);f=make();
+  assert(ysfx_load_state(f,modelState));ysfx_state_free(modelState);block();
+  assert(var("pdExcModel")==1&&var("pdExcN")==48000);
+  for(int i=0;i<1000&&var("pdRemDone")<var("pdRemRows");i++)block();
+  assert(var("pdRemDone")==var("pdRemRows")&&std::abs(feature(5,1,4)-150)<20);
   ysfx_free(f);ysfx_config_free(c);std::remove(tmp);puts("PASS");
 }
