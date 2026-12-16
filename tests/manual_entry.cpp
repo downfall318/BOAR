@@ -27,6 +27,22 @@ int main(){
  click(410,266);type(294,"1");type(350,"25");click(200,400);
  assert(!v("meOpen")&&v("bframes")==257);
  near(val(1,0,2,1),6);near(val(1,64,2,1),-6);near(val(0,64,1,0),-12);
+ // Normalized time and values, with a four-second source duration.
+ v("duration")=4;click(650,14);assert(v("meOpen"));
+ click(300,68);type(98,"4");click(300,182);
+ click(600,126);assert(v("meTimeNorm"));
+ click(600,210);assert(v("meValueNorm"));
+ type(126,"0.25");type(154,"0.75");type(210,"0.25");type(238,"0.75");
+ // Switch back to physical units and verify the conversion preserves the curve.
+ click(600,126);assert(!v("meTimeNorm"));click(600,210);assert(!v("meValueNorm"));
+ click(300,182);click(200,400);assert(!v("meOpen"));
+ near(val(0,64,3,0),-12);near(val(0,192,3,0),12);
+ // Direct normalized application on Q.
+ click(650,14);type(98,"5");click(480,182);
+ click(600,126);click(600,210);
+ type(126,"0");type(154,"1");type(210,"0");type(238,"1");
+ click(200,400);assert(!v("meOpen"));
+ near(val(0,0,4,2),-4);near(val(0,128,4,2),0);near(val(0,256,4,2),4);
  auto state=ysfx_save_state(f);assert(state);assert(ysfx_load_state(f,state));ysfx_state_free(state);run();
  near(val(0,64,1,0),-12);near(val(1,0,2,1),6);
  ysfx_free(f);ysfx_config_free(c);puts("Manual entry: interval, slot isolation, bank isolation and persistence passed");
