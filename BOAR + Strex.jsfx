@@ -300,6 +300,12 @@ pdExcBuf=16000000;pdExcCap=262144;
 // [noise RMS L/R, tone amplitude L/R, tone Hz, right phase offset]
 pdRemMap=16525000;pdRemState=16575000;pdRemFFT=16580608;
 pdRemPowL=16600000;pdRemPowR=16604100;pdRemStride=96;pdRemRow=48;
+// Neutral band map (full/residual stereo RMS), six-harmonic cycle map,
+// and independent export map. All are beyond the joint-fit FFT scratch.
+pdNeuMap=16696000;pdCycMap=16728800;pdNeuExportMap=16753400;
+pdNeuExportSt=16770000;pdNeuTmp=16770100;pdCycPeaks=16770200;
+pdNeuRow=32;pdCycRow=24;pdNeuExportRow=16;
+pdNeuExportRun=0;
 // Joint fit: separate spectral accumulator and three complex FFTs (one
 // 64k-aligned block). No live resonator/voice state is touched.
 pdFitStats=16610000;pdFitFFT=16646144;pdFitParams=16636000;pdFitBest=16636016;
@@ -480,16 +486,101 @@ function pdRemGain() local(i,e,pk)(
   // without unbounded gain. Final drive still has a hard safety ceiling.
   pdExcScale=max(1,min(3,0.25/max(0.000001,pdExcRMS)))/pk;
 );
+// Estimate a local harmonic lattice from resolved spectral peaks. The
+// stored template has amplitudes and relative phases, never original F0.
+// A single resolved fundamental is valid; ambiguous/unpitched frames fade out.
+function pdCycAnalyze(row,n,sr) local(k,j,i,h,p,q,bin,pl,pr,total,top,pk,left,right,off,den,f,
+  cand,score,best,bestF,hit,first,dist,tol,near,nearP,energy,baseL,baseR,a,b,c,d,lr,li,rr,ri,
+  rootL,rootR,rootH,phaseL,phaseR,used,last,rad,lower,upper,match,refP,idx)(
+  bin=sr/n;total=top=0;k=1;
+  loop(n/2-1,pk=pdRemPowL[k]+pdRemPowR[k];total+=pk;top=max(top,pk);k+=1;);
+  p=pdCycMap+row*pdCycRow;memset(p,0,pdCycRow);
+  memset(pdCycPeaks,0,12*3);
+  // Keep the strongest 12 local peaks. Their frequencies are interpolated.
+  k=2;loop(max(0,n/2-3),
+    pk=pdRemPowL[k]+pdRemPowR[k];left=pdRemPowL[k-1]+pdRemPowR[k-1];
+    right=pdRemPowL[k+1]+pdRemPowR[k+1];
+    pk>top*0.008 && pk>=left && pk>right && k*bin>=40 && k*bin<min(10000,0.46*sr) ? (
+      den=left-2*pk+right;off=abs(den)>0.000000000001 ? max(-0.5,min(0.5,0.5*(left-right)/den)) : 0;
+      f=(k+off)*bin;
+      i=0;while(i<12 && pdCycPeaks[3*i+1]>=pk)(i+=1;);
+      i<12 ? (
+        j=11;while(j>i)(
+          q=pdCycPeaks+3*j;q[]=q[-3];q[1]=q[-2];q[2]=q[-1];j-=1;
+        );
+        q=pdCycPeaks+3*i;q[]=f;q[1]=pk;q[2]=k;
+      );
+    );k+=1;
+  );
+  best=bestF=0;
+  // Candidate fundamentals are observed peaks / harmonic index, not fixed notes.
+  i=0;loop(12,
+    q=pdCycPeaks+3*i;
+    q[1]>0 ? (
+      h=1;loop(6,
+        cand=q[]/h;
+        cand>=max(45,1.4*bin) && cand<=1600 ? (
+          score=hit=first=0;j=0;
+          loop(12,
+            f=pdCycPeaks[3*j];energy=pdCycPeaks[3*j+1];
+            near=floor(f/cand+0.5);dist=abs(f-near*cand);
+            tol=max(0.65*bin,0.018*f);
+            near>=1 && near<=6 && dist<tol && energy>0 ? (
+              score+=energy*(1-dist/tol)/(1+0.12*(near-1));
+              hit+=1;near==1 ? first=max(first,energy);
+            );j+=1;
+          );
+          // Avoid subharmonics of isolated lines; require a resolved root or
+          // at least two harmonic observations and a substantial tonal peak.
+          (first>top*0.012 || hit>=2) ? (
+            score*=first>top*0.012 ? 1 : 0.72;
+            score>best ? (best=score;bestF=cand;);
+          );
+        );h+=1;
+      );
+    );i+=1;
+  );
+  bestF>0 && top>total*0.10 && best>total*0.08 ? (
+    rootH=rootL=rootR=0;h=1;
+    loop(6,
+      cand=bestF*h;near=nearP=0;j=0;
+      loop(12,
+        q=pdCycPeaks+3*j;dist=abs(q[]-cand);
+        dist<max(0.9*bin,0.025*cand) && q[1]>nearP ? (nearP=q[1];near=q[2];);
+        j+=1;
+      );
+      near>0 && cand<0.46*sr ? (
+        k=near;j=n-k;a=pdRemFFT[2*k];b=pdRemFFT[2*k+1];c=pdRemFFT[2*j];d=pdRemFFT[2*j+1];
+        lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
+        phaseL=atan2(li,lr)+$pi*0.5;phaseR=atan2(ri,rr)+$pi*0.5;
+        !rootH ? (rootH=h;rootL=phaseL/h;rootR=phaseR/h;);
+        // Reference both channels to the same phase to retain stereo offset.
+        p[4*(h-1)+2]=phaseL-h*rootL;p[4*(h-1)+3]=phaseR-h*rootL;
+        rad=min(1,max(0,floor(bestF/(2*bin)-0.5)));
+        lower=max(1,k-rad);upper=min(n/2-1,k+rad);
+        pl=pr=0;k=lower;loop(upper-lower+1,pl+=pdRemPowL[k];pr+=pdRemPowR[k];k+=1;);
+        p[4*(h-1)]=sqrt(2*pl);p[4*(h-1)+1]=sqrt(2*pr);
+        // Remove only the identified harmonic energy from hybrid's residual.
+        // Start from full power below, so nonharmonic peaks become texture.
+        k=lower;loop(upper-lower+1,
+          f=k*bin;idx=pdRemBand(f);q=pdNeuTmp+4*idx;
+          q[2]=max(0,q[2]-pdRemPowL[k]);q[3]=max(0,q[3]-pdRemPowR[k]);k+=1;
+        );
+      );h+=1;
+    );
+  );
+);
 // Centered Hann FFT; stereo is packed as real/imag and unpacked per bin.
-function pdRemAnalyzeFrame(row) local(n,i,k,j,p,win,scale,a,b,c,d,lr,li,rr,ri,pl,pr,hz,band,
-  lo,hi,peak,peakPow,sumL,sumR,toneL,toneR,ratio,den,offset,phase,left,right,neighbor,bin)(
-  n=pdRemSize;bin=pdExcSR/n;scale=2/(n*n*0.375);
+function pdRemAnalyzeFrame(row,n,sr,hop,src,frames,level,live,neuMap,neuStride) local(i,k,j,p,win,scale,a,b,c,d,lr,li,rr,ri,pl,pr,hz,band,
+  lo,hi,peak,peakPow,sumL,sumR,toneL,toneR,ratio,den,offset,phase,left,right,neighbor,bin,q,
+  eL,eR,actualL,actualR,shortN,shortStart,idx,weight,fullL,fullR,resL,resR,scaleL,scaleR)(
+  bin=sr/n;scale=2/(n*n*0.375);
   i=0;loop(n,
-    j=row*pdRemHop+i-floor(n/2);
+    j=row*hop+i-floor(n/2);
     win=0.5-0.5*cos(2*$pi*i/n);
-    j>=0 && j<pdExcN ? (
-      pdRemFFT[2*i]=pdExcBuf[2*j]*pdExcScale*win;
-      pdRemFFT[2*i+1]=pdExcBuf[2*j+1]*pdExcScale*win;
+    j>=0 && j<frames ? (
+      pdRemFFT[2*i]=src[2*j]*level*win;
+      pdRemFFT[2*i+1]=src[2*j+1]*level*win;
     ) : (pdRemFFT[2*i]=pdRemFFT[2*i+1]=0;);
     i+=1;
   );
@@ -503,7 +594,7 @@ function pdRemAnalyzeFrame(row) local(n,i,k,j,p,win,scale,a,b,c,d,lr,li,rr,ri,pl
   );
   band=0;loop(8,
     lo=max(1,ceil((band==0 ? 20 : 125*2^(band-1))/bin));
-    hi=min(n/2-1,ceil((band==7 ? pdExcSR*0.5 : 125*2^band)/bin)-1);
+    hi=min(n/2-1,ceil((band==7 ? sr*0.5 : 125*2^band)/bin)-1);
     sumL=sumR=peakPow=0;peak=0;
     k=lo;while(k<=hi)(
       pl=pdRemPowL[k];pr=pdRemPowR[k];sumL+=pl;sumR+=pr;
@@ -530,16 +621,57 @@ function pdRemAnalyzeFrame(row) local(n,i,k,j,p,win,scale,a,b,c,d,lr,li,rr,ri,pl
         ) : (toneL=toneR=0;);
       );
     );
-    p=pdRemMap+row*pdRemRow+6*band;
-    p[]=sqrt(max(0,sumL-toneL));p[1]=sqrt(max(0,sumR-toneR));
-    p[2]=sqrt(2*toneL);p[3]=sqrt(2*toneR);p[4]=hz;p[5]=phase;
+    // The old source-pitched model stays available independently.
+    live ? (
+      p=pdRemMap+row*pdRemRow+6*band;
+      p[]=sqrt(max(0,sumL-toneL));p[1]=sqrt(max(0,sumR-toneR));
+      p[2]=sqrt(2*toneL);p[3]=sqrt(2*toneR);p[4]=hz;p[5]=phase;
+    );
+    p=pdNeuTmp+4*band;p[]=sumL;p[1]=sumR;
+    p[2]=max(0,sumL-toneL);p[3]=max(0,sumR-toneR);
     band+=1;
+  );
+  live ? (
+    // Hybrid removes only recognized harmonic energy, not unrelated peaks.
+    band=0;loop(8,p=pdNeuTmp+4*band;p[2]=p[];p[3]=p[1];band+=1;);
+    pdCycAnalyze(row,n,sr);
+  );
+  // The long FFT captures coloration; a much shorter local RMS envelope
+  // preserves attacks and gaps instead of smearing their energy across it.
+  eL=eR=0;band=0;loop(8,p=pdNeuTmp+4*band;eL+=p[];eR+=p[1];band+=1;);
+  actualL=actualR=0;shortN=max(1,hop);shortStart=row*hop-floor(shortN/2);
+  i=0;loop(shortN,
+    j=shortStart+i;
+    j>=0 && j<frames ? (
+      actualL+=sqr(src[2*j]*level);actualR+=sqr(src[2*j+1]*level);
+    );i+=1;
+  );
+  scaleL=actualL/shortN/max(0.000000000001,eL);
+  scaleR=actualR/shortN/max(0.000000000001,eR);
+  // Spread energy across fixed adjacent octave bands, never retain a
+  // narrow spectral line. Edge weights conserve total band energy.
+  band=0;loop(8,
+    p=pdNeuTmp+4*band;idx=max(0,band-1);a=pdNeuTmp+4*idx;
+    idx=min(7,band+1);b=pdNeuTmp+4*idx;
+    fullL=0.6*p[]+0.2*a[]+0.2*b[];
+    fullR=0.6*p[1]+0.2*a[1]+0.2*b[1];
+    resL=0.6*p[2]+0.2*a[2]+0.2*b[2];
+    resR=0.6*p[3]+0.2*a[3]+0.2*b[3];
+    q=neuMap+row*neuStride+(live ? 4 : 2)*band;
+    q[]=sqrt(max(0,fullL*scaleL));q[1]=sqrt(max(0,fullR*scaleR));
+    live ? (q[2]=sqrt(max(0,resL*scaleL));q[3]=sqrt(max(0,resR*scaleR)););
+    band+=1;
+  );
+  live ? (
+    p=pdCycMap+row*pdCycRow;i=0;loop(6,
+      p[4*i]*=sqrt(max(0,scaleL));p[4*i+1]*=sqrt(max(0,scaleR));i+=1;
+    );
   );
 );
 function pdRemStep()(
   // Bound work per block, avoid doing an entire FFT analysis in a UI click.
   loop(min(4,max(0,pdRemRows-pdRemDone)),
-    pdRemAnalyzeFrame(pdRemDone);pdRemDone+=1;
+    pdRemAnalyzeFrame(pdRemDone,pdRemSize,pdExcSR,pdRemHop,pdExcBuf,pdExcN,pdExcScale,1,pdNeuMap,pdNeuRow);pdRemDone+=1;
   );
 );
 // Per-voice coefficient update. Band noise uses adjacent one-pole lowpasses
@@ -598,6 +730,66 @@ function pdRemVoice(p,at,repeatNow,fade,ratio) local(st,r,b,l,w,prevL,prevR,nl,n
     b+=1;
   );
 );
+// Interpolate fixed broad-band RMS envelopes. No source pitch or narrow
+// spectral peaks enter this noise generator. For hybrid use residual RMS.
+function pdNeuCoeffs(st,map,stride,rows,hop,frames,at,repeatNow,fade,sr,hybrid) local(x,i,j,f,k,m,w,blend,band,p,q,r,delta,z,a,prevA,var,prevVar,cov,norm,other,hi,bs)(
+  x=min(rows-1,max(0,at/hop));i=floor(x);j=min(rows-1,i+1);f=x-i;blend=0;
+  repeatNow && at>=frames-fade ? (
+    x=min(rows-1,(at-(frames-fade))/hop);k=floor(x);m=min(rows-1,k+1);w=x-k;
+    blend=(at-(frames-fade))/fade;
+  );
+  band=0;prevA=1;prevVar=0;bs=stride/8;
+  loop(8,
+    p=map+i*stride+bs*band+2*hybrid;q=map+j*stride+bs*band+2*hybrid;r=st+12*band;
+    z=0;loop(2,
+      delta=p[z]+f*(q[z]-p[z]);
+      blend>0 ? (
+        other=map+k*stride+bs*band+2*hybrid;hi=map+m*stride+bs*band+2*hybrid;
+        delta=delta*(1-blend)+blend*(other[z]+w*(hi[z]-other[z]));
+      );r[3+z]=delta;z+=1;
+    );
+    a=band==7 ? 0 : exp(-2*$pi*min(0.46*sr,125*2^band)/sr);
+    var=(1-a)/(1+a);cov=(1-a)*(1-prevA)/max(0.000000001,1-a*prevA);
+    norm=1/sqrt(max(0.000001,var+prevVar-2*cov));
+    r[3]*=norm;r[4]*=norm;r[9]=a;prevA=a;prevVar=var;
+    band+=1;
+  );
+);
+function pdNeuSample(st) local(b,r,l,w,prevL,prevR,nl,nr)(
+  l=(rand(2)-1)*sqrt(3);w=(rand(2)-1)*sqrt(3);prevL=prevR=0;
+  pdNeuL=pdNeuR=0;b=0;
+  loop(8,
+    r=st+12*b;
+    r[]=r[9]*r[]+(1-r[9])*l;r[1]=r[9]*r[1]+(1-r[9])*w;
+    nl=r[]-prevL;nr=r[1]-prevR;prevL=r[];prevR=r[1];
+    pdNeuL+=r[3]*nl;pdNeuR+=r[4]*nr;b+=1;
+  );
+);
+function pdCycSample(p,at,repeatNow,fade,hz) local(x,i,j,f,k,m,w,blend,h,aa,bb,cc,dd,l,r,pl,pr,phase,other,hi)(
+  x=min(pdRemRows-1,max(0,at/pdRemHop));i=floor(x);j=min(pdRemRows-1,i+1);f=x-i;blend=0;
+  repeatNow && at>=pdExcN-fade ? (
+    x=min(pdRemRows-1,(at-(pdExcN-fade))/pdRemHop);k=floor(x);m=min(pdRemRows-1,k+1);w=x-k;
+    blend=(at-(pdExcN-fade))/fade;
+  );
+  p[55]+=2*$pi*hz/srate;p[55]-=2*$pi*floor(p[55]/(2*$pi));
+  pdCycL=pdCycR=0;h=0;
+  loop(6,
+    (h+1)*hz<0.46*srate ? (
+      aa=pdCycMap+i*pdCycRow+4*h;bb=pdCycMap+j*pdCycRow+4*h;
+      l=aa[]+f*(bb[]-aa[]);r=aa[1]+f*(bb[1]-aa[1]);
+      // Circular phase interpolation. When a component vanishes, retain
+      // the other frame's phase rather than rotating toward an arbitrary zero.
+      pl=aa[]>0.000001 && bb[]>0.000001 ? aa[2]+f*(bb[2]-aa[2]-2*$pi*floor((bb[2]-aa[2]+$pi)/(2*$pi))) : aa[]>bb[] ? aa[2] : bb[2];
+      pr=aa[1]>0.000001 && bb[1]>0.000001 ? aa[3]+f*(bb[3]-aa[3]-2*$pi*floor((bb[3]-aa[3]+$pi)/(2*$pi))) : aa[1]>bb[1] ? aa[3] : bb[3];
+      blend>0 ? (
+        other=pdCycMap+k*pdCycRow+4*h;hi=pdCycMap+m*pdCycRow+4*h;
+        l=l*(1-blend)+blend*(other[]+w*(hi[]-other[]));
+        r=r*(1-blend)+blend*(other[1]+w*(hi[1]-other[1]));
+      );
+      phase=(h+1)*p[55];pdCycL+=l*sin(phase+pl);pdCycR+=r*sin(phase+pr);
+    );h+=1;
+  );
+);
 !pdExcReady ? (
   pdExcSource=pdExcKind=pdExcN=pdExcMode=pdExcTrack=0;
   pdExcRate=pdExcGain=pdExcBlend=1;pdExcPeak=1;pdExcReady=1;
@@ -611,15 +803,30 @@ function pdExcRead(at,ch) local(i,j,f)(
 function pdExcVoice(p) local(at,n,fade,repeatNow,l,r,w,other,inc,edge,ratio,st)(
   pdExcL=pdExcR=l=r=0;
   p[49]!=pdExcRevision ? (
-    p[48]=p[50]=p[51]=p[52]=p[53]=p[54]=0;p[49]=pdExcRevision;
+    p[48]=p[50]=p[51]=p[52]=p[53]=p[54]=p[55]=0;p[49]=pdExcRevision;
     memset(pdRemState+pdRemStride*floor((p-pv)/64),0,pdRemStride);
   );
   pdExcSource && pdExcN>1 ? (
     n=pdExcN;at=p[48];fade=max(1,min(floor(n/4),floor(pdExcSR*0.005)));
     repeatNow=pdExcMode==2 || (pdExcMode==1 && p[1]);
     at<n ? (
-      ratio=pdExcTrack ? p[11]/261.6255653*2^(pdBend/12) : 1;
-      pdExcModel && pdRemRows>0 && pdRemDone==pdRemRows ? (
+      // New modes decouple envelope time from note pitch completely.
+      ratio=pdExcModel<2 && pdExcTrack ? p[11]/261.6255653*2^(pdBend/12) : 1;
+      pdExcModel>=2 ? (
+        pdRemRows>0 && pdRemDone==pdRemRows ? (
+          st=pdRemState+pdRemStride*floor((p-pv)/64);
+          pdExcModel!=3 ? (
+            (!pdTick || !p[54]) ? (
+              pdNeuCoeffs(st,pdNeuMap,pdNeuRow,pdRemRows,pdRemHop,n,at,repeatNow,fade,srate,pdExcModel==4);p[54]=1;
+            );
+            pdNeuSample(st);l=pdNeuL;r=pdNeuR;
+          );
+          pdExcModel>=3 ? (
+            pdCycSample(p,at,repeatNow,fade,p[11]*2^(pdBend/12));l+=pdCycL;r+=pdCycR;
+          );
+        );
+        // Do not play pitched source audio while a neutral model is building.
+      ) : pdExcModel==1 && pdRemRows>0 && pdRemDone==pdRemRows ? (
         pdRemVoice(p,at,repeatNow,fade,ratio);l=pdRemL;r=pdRemR;
       ) : (
         l=pdExcRead(at,0);r=pdExcRead(at,1);
@@ -2664,7 +2871,7 @@ pdExcN<2 || pdExcSR<8000 || pdExcSR>192000 || pdExcPeak<=0 ? (pdExcSource=pdExcK
 pdRemVersion=pdReading ? 0 : 1;
 (!pdReading || file_avail(0)>0) ? file_var(0,pdRemVersion);
 pdRemVersion==1 ? file_var(0,pdExcModel);
-pdExcModel=!!pdExcModel;
+pdExcModel=clamp(floor(pdExcModel+0.5),0,4);
 pdReading ? (
   pdExcN>1 ? pdRemGain() : pdExcScale=1;
   pdRemReset();
