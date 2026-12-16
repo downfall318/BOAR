@@ -473,7 +473,7 @@ function pdFitStep() local(i,j,x,score,stepv)(
         pdFitBefore=pdFitTrialBefore;pdFitAfter=pdFitTrialAfter;pdFitF0=pdFitTrialF0;
         pdFitT60=pdFitBest[];pdFitLoss=pdFitBest[1];pdFitDisp=pdFitBest[2];
         pdFitTune=pdFitBest[3];pdFitBridge=pdFitBest[4];
-        pdFitValid=1;pdFitUse=1;pdFitStatus=2;sliderchange(-1);
+        pdFitValid=1;pdFitUse=1;pdFitVoice=pdFitClean;pdFitStatus=2;sliderchange(-1);
       ) : pdFitStatus=-4;
     );
   );
@@ -2950,10 +2950,12 @@ pdFitNote=clamp(floor(pdFitNote+0.5),24,96);
 pdFitT60=pdFitBound(0,pdFitT60);pdFitLoss=pdFitBound(1,pdFitLoss);
 pdFitDisp=pdFitBound(2,pdFitDisp);pdFitTune=pdFitBound(3,pdFitTune);pdFitBridge=pdFitBound(4,pdFitBridge);
 pdFitRun=pdFitRequest=0;pdFitStatus=pdFitValid ? 2 : 0;
-pdReading ? (pdCleanDefaults();pdCleanMode=1;);
-pdCleanVersion=pdReading ? 0 : 1;
+pdReading ? (pdCleanDefaults();pdCleanMode=1;pdFitVoice=0;);
+pdCleanVersion=pdReading ? 0 : 2;
 (!pdReading || file_avail(0)>0) ? file_var(0,pdCleanVersion);
-pdCleanVersion==1 ? (file_var(0,pdCleanMode);file_mem(0,pdClean,7););
+pdCleanVersion>=1 ? (file_var(0,pdCleanMode);file_mem(0,pdClean,7););
+pdCleanVersion>=2 ? file_var(0,pdFitVoice);
+pdFitVoice=!!pdFitVoice;
 pdCleanMode=!!pdCleanMode;
 pdClean[]=clamp(pdClean[],0.05,8);pdClean[1]=clamp(pdClean[1],0,0.24);
 pdClean[2]=clamp(pdClean[2],0.02,8);pdClean[3]=clamp(pdClean[3],0,0.5);
@@ -3413,7 +3415,7 @@ exc=noise*(rand(2.0)-1);
 mxNext=0;
 pdCleanActive=pdCleanOn();
 pdCleanActive ? pdFreeze=0;
-pdFitActive=pdFitValid && pdFitUse && pdExcSource>0;
+pdFitActive=pdFitValid && pdFitUse && pdExcSource>0 && pdFitVoice==pdCleanActive;
 mxReturn+=pdSmooth*((pdFitActive ? pdFitBridge : pdCleanActive ? pdClean[5] : 0.08*mxCfg[])*routeStrexBody-mxReturn);
 mxSym+=pdSmooth*((pdCleanActive ? 0 : 0.07*mxCfg[1])-mxSym);
 padL=padR=pdCount=pdHeld=pdIdx=0;
@@ -4824,14 +4826,14 @@ pdPage==3 ? (
     pdExcResult==-1 ? "Could not read WAV" : pdExcModel && pdRemDone<pdRemRows ? "Analyzing excitation..." :
     pdExcModel==2 ? "Broadband neutral texture" : pdExcModel==3 ? "MIDI harmonic cycle" :
     pdExcModel==4 ? "MIDI cycle + neutral noise" : pdExcModel==1 && pdRemRows>0 ? "Remodeled: tonal + noise" : "Direct string drive");
-  button(650,sxY+89,155,"Fit string / body...",pdFitUse) ? pdPage=4;
+  button(650,sxY+89,155,"Fit string / body...",pdFitActive) ? pdPage=4;
 ) : pdPage==4 ? (
   button(10,sxY+31,105,"Back to Excite",0) ? pdPage=3;
   button(120,sxY+31,130,pdFitRun ? "Cancel fit" : "Fit from bank",pdFitRun) ? (
     pdFitRun ? (pdFitRun=0;pdFitStatus=0;) : pdFitRequest=1;
   );
-  button(255,sxY+31,130,pdFitUse ? "Fitted: ON" : "Fitted: OFF",pdFitUse) ? (
-    pdFitValid ? (pdFitUse=!pdFitUse;sliderchange(-1););
+  button(255,sxY+31,130,pdFitValid && pdFitVoice!=pdCleanOn() ? "Refit for voice" : pdFitUse ? "Fitted: ON" : "Fitted: OFF",pdFitActive) ? (
+    pdFitValid && pdFitVoice==pdCleanOn() ? (pdFitUse=!pdFitUse;sliderchange(-1););
   );
   button(390,sxY+31,120,pdFitAuto ? "Auto F0" : "Manual F0",pdFitAuto) ? (pdFitAuto=!pdFitAuto;sliderchange(-1););
   pdFitUI=9175810;pdFitUI[]=pdFitNote;
@@ -4843,6 +4845,7 @@ pdPage==3 ? (
   label(10,sxY+65,#pdFitLine);
   pdFitRun==1 ? sprintf(#pdFitMsg,"Analyzing reference %d / %d",pdFitFrame,pdFitFrames) :
   pdFitRun==2 ? sprintf(#pdFitMsg,"Fitting string and bridge %d / 60",pdFitIter*10+pdFitDim*2+pdFitSign) :
+  pdFitStatus==2 && pdFitVoice!=pdCleanOn() ? strcpy(#pdFitMsg,"Fit belongs to the other voice profile. Refit to use it here.") :
   pdFitStatus==2 ? sprintf(#pdFitMsg,"Spectral fit RMS: %.2f -> %.2f dB (level-independent)",pdFitBefore,pdFitAfter) :
   pdFitStatus==-1 ? strcpy(#pdFitMsg,"Capture a bank's Body estimate excitation first (not a standalone WAV).") :
   pdFitStatus==-2 ? strcpy(#pdFitMsg,"Reference changed; recapture the bank before fitting.") :
@@ -4869,7 +4872,7 @@ pdPage==3 ? (
   strip(459,10,sxY+89,sxW-4,"String T60 s",pdClean,0.05,8);
   strip(460,10+sxW,sxY+89,sxW-4,"Loop loss",pdClean+1,0,0.24);
   strip(461,10+2*sxW,sxY+89,sxW-4,"Bridge return",pdClean+5,0,0.08);
-  ink(0.69,0.74,0.76);label(10+3*sxW,sxY+94,pdFitUse ? "Fit overrides T60/loss/bridge" : "No Pads effects");
+  ink(0.69,0.74,0.76);label(10+3*sxW,sxY+94,pdFitActive ? "Fit overrides T60/loss/bridge" : "No Pads effects");
 ) : pdPage==0 ? (
 strip(131,10+0*sxW,sxY+31,sxW-4,"Amp A s",pd+1,0.01,8);
 strip(132,10+1*sxW,sxY+31,sxW-4,"Amp D s",pd+2,0.01,8);
