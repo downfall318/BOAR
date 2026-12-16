@@ -147,9 +147,9 @@ Q is measured independently of the drawn Q lane and saved with the project. Shar
 
 ### Analysis diagnostics and A/B listening
 
-After importing, select **Map** and click a track. The status line gives the selected slot's center frequency, baseline and current measured Q, approximate T60 decay time, estimation method (Decay, Width, Broad or Nominal), and frame coverage. Coverage is an observation statistic, not a calibrated confidence probability. The separate measured Q timeline is stored with the project; drawn Q edits remain independent.
+After importing, select **Map** and click a track. The status line gives the selected slot's center frequency, baseline and current measured Q, approximate T60 decay time, estimation method (Pole fit, Decay, Width, Broad or Nominal), and frame coverage. Coverage is an observation statistic, not a calibrated confidence probability. The separate measured Q timeline is stored with the project; drawn Q edits remain independent. The new FFT-seeded rank-one complex pencil refines Q only on stable falling intervals: a Hann-windowed complex projection of the raw signal is fitted to a single complex pole using both channels. It requires at least eight observations, coherence above 0.98, decay, plausible frequency and a Q within fourfold of the initial estimate. Accepted slots display Pole fit; others retain their original decay/width estimates. This is a single isolated-mode fit, not a full multi-mode matrix pencil/SVD solver, and it cannot identify violin body poles from continuous bowing alone.
 
-In **Controls → Play and import → Audition**, choose:
+Click **Map** in the resonator editor. Four buttons at the top of the frequency plot are visible even when the upper Controls panel is collapsed: **Live resonators**, **Source WAV**, **Captured spectrum**, **Residual**. The same diagnostic modes are also available under **Controls → Play and import → Audition**:
 
 - **Source WAV**: the imported stereo recording.
 - **Captured spectrum**: a phase-preserving STFT projection around the retained narrow frequency tracks.
