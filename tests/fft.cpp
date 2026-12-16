@@ -17,6 +17,7 @@ int main(){
   assert(wav.find('"')==std::string::npos);
   code.insert(pos+7,
     "testDrop ? (strcpy(#droppedPath,\""+wav+"\");pendingDrop=testDrop;testDrop=0;);\n"
+    "testExcFile ? (testExcFile=0;strcpy(#pdExcPath,\""+wav+"\");pdExcRequest=4;);\n"
     "testProbe ? (testProbe=0;testA=testB=testQA=testQB=testEnergy=testTail=testQStart=testQEnd=0;"
     "testI=0;loop(64,testF=centers[testI];"
     "abs(testF-150)<8 ? (testA=testF;testQA=aq[testI];testQStart=qMap[30*64+testI];testQEnd=qMap[150*64+testI];);"
@@ -58,5 +59,29 @@ int main(){
       10*std::log10(std::max(1e-12,var("diagResE")/var("diagSrcE"))));
   for(int mode=3;mode<=6;mode++){set(60,mode);block();}
   set(60,0);
+  // Capture inverse excitation from A, independent of transient analysis audio.
+  var("pdExcRequest")=2;block();
+  assert(var("pdExcSource")==1&&var("pdExcN")==48000&&var("pdExcPeak")>0);
+  auto midi=[&](int status,int key,int vel){
+    uint8_t d[]={uint8_t(status),uint8_t(key),uint8_t(vel)};
+    ysfx_midi_event_t e={0,0,3,d};assert(ysfx_send_midi(f,&e));
+  };
+  auto cursor=[&](int slot){double x=0;ysfx_read_vmem(f,int(var("pv"))+64*slot+48,&x,1);return x;};
+  var("pdExcMode")=0;var("pdExcTrack")=0;var("pdExcRate")=1;
+  midi(144,60,100);for(int i=0;i<8;i++)block();
+  assert(var("pdHeld")==1&&cursor(0)>0);
+  midi(144,67,100);block();assert(var("pdHeld")==2&&cursor(0)>cursor(1)&&cursor(1)>0);
+  for(int i=0;i<200;i++)block();assert(cursor(0)>=var("pdExcN"));
+  auto stopped=cursor(0);block();assert(cursor(0)==stopped);
+  midi(176,120,0);block();assert(var("pdHeld")==0);
+  auto excState=ysfx_save_state(f);assert(excState);ysfx_free(f);f=make();
+  assert(ysfx_load_state(f,excState));ysfx_state_free(excState);block();
+  assert(var("pdExcSource")==1&&var("pdExcN")==48000);
+  var("pdExcRequest")=1;block();assert(var("pdExcSource")==0);
+  var("pdExcRequest")=2;block();assert(var("pdExcSource")==1); // restore saved snapshot
+  var("testExcFile")=1;block();assert(var("pdExcSource")==3&&var("pdExcN")==48000);
+  var("pdExcMode")=2;midi(144,60,100);
+  for(int i=0;i<220;i++)block();
+  assert(cursor(0)<var("pdExcN")&&cursor(0)>0);
   ysfx_free(f);ysfx_config_free(c);std::remove(tmp);puts("PASS");
 }
