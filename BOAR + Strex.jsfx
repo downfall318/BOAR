@@ -594,7 +594,7 @@ function anInsert(a,f,q,p) local(j,d,e)(
 // even for anti-phase input; phase follows the locally dominant channel.
 function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,lr,li,rr,ri,m,ph,side,
   pr,pm,ps,lo,hi,bin,off,fl,fr,den,f,fp,delta,q,w,left,right,flooramp,prom,
-  k,idx,base,amp)(
+  k,idx,base,amp,j,center,spread,loBin,hiBin,z,weight,mask)(
   win=min(32768,max(64,2*floor(rate_in*(band==0 ? 0.085 : band==1 ? 0.0215 : 0.0055))));
   nn=64;while(nn<win)(nn*=2;);
   memset(anFFT,0,2*nn);
@@ -628,12 +628,7 @@ function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,lr,li,rr,ri,m,ph,side,
     // Broadband estimate: suppress isolated Hann main lobes using nearby floor.
     w=max(2,ceil(2.5*nn/win));
     flooramp=min(m,max(anMag[max(0,i-w)],anMag[min(nn/2,i+w)]));
-    anMode==0 || anMode==2 ? (
-      idx=clamp(floor(16*log(max(45,i*bin)/45)/log(16000/45)),0,15);
-      base=anBroad+3*idx;
-      base[]+=sqr(anMode==2 ? m : flooramp)*win/nn;
-      base[1]+=1;
-    );
+
     anSlots && m>0.000001 && m>anMag[i-1] && m>=anMag[i+1] ? (
       fl=log(max(0.000000000001,anMag[i-1])/m);
       fr=log(max(0.000000000001,anMag[i+1])/m);
@@ -658,6 +653,31 @@ function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,lr,li,rr,ri,m,ph,side,
       (anMode==3 || prom>1.35) ? anInsert(amp,f,clamp(q,1,1200),prom);
     );
     pr[i]=ph;pm[i]=m;ps[i]=side;i+=1;
+  );
+  // Integrate unassigned spectral power rather than sampling a nearby floor.
+  // Subtract narrow-peak main lobes with a smooth mask; envelope mode retains all.
+  anMode==0 || anMode==2 ? (
+    memset(anMask,0,nn/2+1);
+    anMode==0 ? (
+      j=0;loop(64,
+        f=anCand[4*j+1];
+        anCand[4*j]>0 && f>=lo && f<hi ? (
+          center=f/bin;spread=max(2,1.5*nn/win);
+          loBin=max(1,floor(center-2*spread));hiBin=min(nn/2-1,ceil(center+2*spread));
+          i=loBin;loop(max(0,hiBin-loBin+1),
+            z=abs(i-center)/spread;
+            weight=z<=0.8 ? 1 : z<2 ? 0.5+0.5*cos($pi*(z-0.8)/1.2) : 0;
+            anMask[i]=max(anMask[i],weight);i+=1;
+          );
+        );j+=1;
+      );
+    );
+    i=max(1,ceil(lo/bin));while(i<=k)(
+      idx=clamp(floor(16*log(max(45,i*bin)/45)/log(16000/45)),0,15);
+      base=anBroad+3*idx;mask=anMask[i];
+      base[]+=sqr(anMag[i])*max(0,1-mask*mask)*win/nn;
+      base[1]+=1;i+=1;
+    );
   );
 );
 // Motion-aware one-to-one assignment, including short missing observations.
@@ -738,7 +758,7 @@ function anTrackRow() local(i,j,k,t,c,d,best,slot,gap,pred,pass,chosen,top,b,idx
       b=anBroad+3*i;idx=anMode==0 ? 48+i : i;
       p=work+320*row+5*idx;
       b[]>0 ? (
-        p[]=45*(16000/45)^((i+0.5)/16);p[1]=sqrt(b[])*0.5;p[4]=2.7;
+        p[]=45*(16000/45)^((i+0.5)/16);p[1]=sqrt(b[]/1.5);p[4]=2.7;
         t=anTrack+24*idx;t[5]+=1;t[6]+=sqr(p[1]);t[8]+=p[1];t[9]+=2;
       );i+=1;
     );
@@ -2616,8 +2636,8 @@ lane==8 ? (
       editB ? "B" : "A",gtrack+1,centers[64*editB+gtrack],gbaseQ,gmeasQ,
       1000*6.907755*gmeasQ/($pi*max(1,centers[64*editB+gtrack])),
       gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
-    label(10,gh+145,#analysisInfo);
-  ) : label(10,gh+145,"Source tracks / click a line to select a mode");
+    
+  ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
   diagInfo[4*editB]>0 ? (
     sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Controls: Audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
     label(10,gh+161,#diagText);
@@ -2689,7 +2709,7 @@ lane==5 ? strcpy(#hint,"A at bottom, B at top    |    Set Crossfade motion to Dr
       lane==0 ? "Pitch" : lane==1 ? "Gain" : "Q",0.5+gmap[gtrack*5+2+lane]/glimit/2);
   ) : !centers[64*editB+gtrack] ? strcpy(#hint,"Draw to start this resonator at the last played note or 440 Hz.");
 );
-ink(0.86,0.88,0.88);label(10,gh+145,#hint);
+ink(0.86,0.88,0.88);label(10,gh+145,lane==3 ? #analysisInfo : #hint);
 );
 bframes && lane<6 ? (
   gy=gh+169; gx=(gfx_w-20)/16;
