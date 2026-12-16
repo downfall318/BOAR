@@ -20,7 +20,7 @@ Copy the files to the following locations relative to that resource path:
 | `Scripts/BOAR Link.lua` | Optional extractor pairing |
 | `Scripts/BOAR Wave Menu.lua` | Optional waveform additions to selected automation points |
 
-Keep the shared directory next to the JSFX files. Refresh the FX browser (or restart REAPER), search for **BOAR + Strex** and insert **JS: BOAR + Strex**. Register each desired Lua script under **Actions → Show action list → New action → Load ReaScript**. Run **BOAR + Strex Files.lua** once and keep it running for file dialogs; no extension is required. Without the helper, WAV drag-and-drop and ordinary plugin processing still work.
+Keep the shared directory next to the JSFX files. Refresh the FX browser (or restart REAPER), search for **BOAR + Strex** and insert **JS: BOAR + Strex (FFT)**. Register each desired Lua script under **Actions → Show action list → New action → Load ReaScript**. Run **BOAR + Strex Files.lua** once and keep it running for file dialogs; no extension is required. Without the helper, WAV drag-and-drop and ordinary plugin processing still work.
 
 ### FX order
 
@@ -61,7 +61,7 @@ Pitch Point accepts normalized 0–1 values, note names such as C#4 or Bb3 (C4 =
 
 Clicking Copy also accepts a valid typed Point without requiring Enter. The editor reports the saved slot and values below the graph. Drawing or right-clicking a lane replaces its saved flat line. When you reopen Try, it reads the flat values from that bank and slot. The preview substitutes those values once. Copy creates a REAPER undo point. Save the project to retain edits across sessions. A newly copied pitch line also offsets an Absolute tuning target. Absolute Hz or MIDI automation from the companion can still override this target.
 
-In **BOAR + Strex**, the themed upper controls sit above the resonator editor, not on a separate screen. Open **Controls** next to MUTE ALL to select a page. At the default 820 × 920 graphical size, each parameter occupies one horizontal row; shorter windows use two columns when there is enough space, or hide the upper panel to keep the original editor accessible. Use **Collapse** or the Controls menu to hide or restore the panel. Drag a slider, click its numeric value to type an exact number (Enter applies, Escape cancels), click anywhere in a choice field to open its themed dropdown, and right-click a control to restore its default. **Source WAV** is a permanent themed field in the upper panel (or the compact toolbar when collapsed). Click it to choose a WAV, then select Analyze A or Analyze B under **Play and import** and click **Run action**. Dropping a WAV into the editor remains supported. The selected path saves with the project. **Pad space** is under **Levels and transitions**. Original host parameter indices are retained, including automation envelopes.
+In **BOAR + Strex**, the themed upper controls sit above the resonator editor, not on a separate screen. Open **Controls** next to MUTE ALL to select a page. At the default 820 × 920 graphical size, each parameter occupies one horizontal row; shorter windows use two columns when there is enough space, or hide the upper panel to keep the original editor accessible. Use **Collapse** or the Controls menu to hide or restore the panel. Drag a slider, click its numeric value to type an exact number (Enter applies, Escape cancels), click anywhere in a choice field to open its themed dropdown, and right-click a control to restore its default. **Import WAV...** is the single entry point in the toolbar, including when the upper Controls are collapsed. Choose a source, bank and analysis method in that dialog, then click **Import and analyze**. Dropping a WAV into the editor uses the selected bank and method. The selected path saves with the project. **Pad space** is under **Levels and transitions**. Original host parameter indices are retained, including automation envelopes.
 
 ## Play Strex
 
@@ -126,7 +126,7 @@ Bridge return and Sympathetic start at zero. Matrix amount starts at 0.50 with n
 
 The `fft` branch replaces the previous analyzer. Re-import WAVs into a fresh instance; old project/map compatibility is not supported by this branch.
 
-A map supplies changing frequencies and strengths, while an exciter supplies audio. In **Controls → Play and import**, set Analysis for next import and Drop destination and link. Drop a WAV onto the editor to analyze the selected bank, or click the themed Source WAV field (requires the file helper), select **Analyze A** or **Analyze B** under Action, then **Run action**. Analysis advances during processing. Save the current maps first. Loading A resets shared mode controls and pairings; loading B replaces B and its own curves. Dropping on Excitation loads an audio loop instead. Select the audible bank with Crossfade A to B; Edit A/B alone does not change the mix.
+A map supplies changing frequencies and strengths, while an exciter supplies audio. Open **Import WAV...** in the toolbar, choose the WAV (requires the file helper), bank A or B, and analysis method, then click **Import and analyze**. Dropping a WAV into the editor uses the same bank and method without the helper. Analysis advances during processing. Save the current maps first. Loading A resets shared mode controls and pairings; loading B replaces B and its own curves. Dropping on Excitation loads an audio loop instead. Select the audible bank with Crossfade A to B; Edit A/B alone does not change the mix.
 
 For live track excitation, enable FX to BOAR; for Strex excitation, enable MIDI play and Strex to BOAR. Use BOAR wet and the Wet level. **Map tones** are reference tones, not the processed source.
 
@@ -148,19 +148,19 @@ Q is measured independently of the drawn Q lane and saved with the project. Shar
 
 ### Body estimate (excitation-aware import)
 
-FFT v3.1.1 identifies itself as **JS: BOAR + Strex (FFT)** in REAPER. Open **Map** to find the direct **Body estimate** button, current import-mode dropdown, and **Analyze A/B** button, even with the upper Controls collapsed. Select Body estimate, choose a source WAV in the WAV field and click Analyze A/B, or drop a WAV onto the editor after selecting the mode. The visible `FFT v3.1.1` label distinguishes this build from older copies.
+FFT v3.1.2 identifies itself as **JS: BOAR + Strex (FFT)** in REAPER. Click **Import WAV...**, choose the source and bank, select **Body estimate**, then click **Import and analyze**. All five methods are visible in the dialog. The version label is in the dialog.
 
 Use **Body estimate** instead of Modal or Hybrid for a sustained pitched instrument such as violin. The analysis estimates a fundamental from the harmonic lattice, rejects ambiguous or weakly harmonic frames, removes a fitted per-frame level and broad spectral tilt, and pools the remaining relative harmonic amplitudes in 24 logarithmic absolute-frequency bands from 100 Hz to 12 kHz. Long repetitions of one pitch receive diminishing weight. Bands are smoothed locally and unsupported extremes are not extrapolated. The imported map is stationary, with nominal broad-band Q rather than damping inferred from the sustained harmonics. It is a relative coloration proxy, not a calibrated physical transfer function.
 
 For best results, record one instrument with the same microphone position, playing several distinct pitches or a scale, avoiding chords and strong room effects. A single note provides sparse harmonic samples; pitch diversity reported in Map is a coverage indicator, not a confidence probability. If no sufficiently harmonic frames are found, the previous map remains intact. Per-note bowing spectrum, source tilt and body response are not uniquely separable from output-only audio; even a scale cannot establish a true impulse response without excitation assumptions.
 
-On a Body estimate bank, the Map audition buttons are relabeled **Excitation est.** and **Removed color**. The former applies a bounded attenuation-only zero-phase inverse spectral envelope to the source recording; the latter is the source minus that estimate. Both retain source phase and the same monitor level. These are diagnostic previews of a statistical coloration estimate, not a recovered dry bow signal or a physical excitation/resonance decomposition. Use Live resonators to hear the stationary map with an independent exciter.
+On a Body estimate bank, the Map **Listen** menu offers **Excitation estimate** and **Removed coloration**. The former applies a bounded attenuation-only zero-phase inverse spectral envelope to the source recording; the latter is the source minus that estimate. Both retain source phase and the same monitor level. These are diagnostic previews of a statistical coloration estimate, not a recovered dry bow signal or a physical excitation/resonance decomposition. Use Live resonators to hear the stationary map with an independent exciter.
 
 ### Analysis diagnostics and A/B listening
 
 After importing, select **Map** and click a track. The status line gives the selected slot's center frequency, baseline and current measured Q, approximate T60 decay time, estimation method (Body band, Dual pole, Pole fit, Decay, Width, Broad or Nominal), and frame coverage. Coverage is an observation statistic, not a calibrated confidence probability. The separate measured Q timeline is stored with the project; drawn Q edits remain independent. The new FFT-seeded rank-one complex pencil refines Q only on stable falling intervals: a Hann-windowed complex projection of the raw signal is fitted to a single complex pole using both channels. It requires at least eight observations, coherence above 0.98, decay, plausible frequency and a Q within fourfold of the initial estimate. Accepted slots display Pole fit; others retain their original decay/width estimates. A second, rank-two complex recurrence fit tests whether a narrow peak hides two damped modes. It estimates the two eigenvalues of the companion matrix and fits complex amplitudes to both channels. The split is accepted only when both poles decay, lie near the FFT carrier, have plausible Q and sufficient relative power, reduce one-step prediction error by at least 85%, and do not duplicate other detected tracks. It requires a spare resonator slot. The two frequencies and damping estimates apply near the fitted time interval, with 40 ms fades; the original track's amplitude-squared is shared between them. Accepted slots display Dual pole. This is a bounded order-two least-squares method, not a full arbitrary-order matrix pencil/SVD solver, and it cannot identify violin body poles from continuous bowing alone.
 
-Click **Map** in the resonator editor. Four buttons at the top of the frequency plot are visible even when the upper Controls panel is collapsed: **Live resonators**, **Source WAV**, **Captured spectrum**, **Residual**. The same diagnostic modes are also available under **Controls → Play and import → Audition**:
+Click **Map** in the resonator editor. A single **Listen** selector above the frequency plot is visible even when the upper Controls panel is collapsed. It offers live resonators, map tones, their combination, and the three diagnostic modes below. Leaving Map returns to live resonator playback:
 
 - **Source WAV**: the imported stereo recording.
 - **Captured spectrum**: a phase-preserving STFT projection around the retained narrow frequency tracks.
@@ -195,7 +195,7 @@ For repeatable movements, click **Sequence**, draw a position curve and enable *
 
 ## Crossfade between two sounds
 
-Try a sustained chord through a bell and a bowed string. Set **Action → Analyze A** on the bell. After it finishes, select the string WAV and choose **Analyze B**. You can also create manual A and B banks under Tuning.
+Try a sustained chord through a bell and a bowed string. Import the bell into bank A. After it finishes, open Import WAV again and import the string into bank B. You can also create manual A and B banks under Tuning.
 
 1. Automate **Crossfade A to B** from 0% to 100% for an equal-power fade. Open **Fade** in the graphical editor for pairing and overrides.
 2. **Follow A** samples both maps at the same percentage, even with different durations. A sets the traversal time. Try **Independent** and set B to a fixed position while A moves, or automate B position separately.
@@ -274,7 +274,7 @@ These actions sample the existing curve and write the sum as linear points. They
 
 ## Live pairing
 
-Select the audio track and run **BOAR Link**. It inserts the extractor before the first top-level BOAR + Strex and its adjacent automation companion, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Drop destination and link** on BOAR. Choose A or B with the same number to change the map destination. No link is needed for the render workflow.
+Select the audio track and run **BOAR Link**. It inserts the extractor before the first top-level BOAR + Strex and its adjacent automation companion, or appends the pair when no bank exists. An adjacent extractor is reused. The action is undoable. For a manual setup choose the same nonzero Link on the extractor and **Extractor link** under BOAR's Controls → Play and import. Set the map destination separately in the Import WAV dialog. No link is needed for the render workflow.
 
 Audio travels through the normal FX chain. A link number carries settings, a heartbeat and the first eight slot frequencies. Each active pair needs its own number (1–16). The script checks top-level track and master FX across open projects. For containers, take FX or duplicated tracks, verify numbers manually. Linked status confirms activity. Check audio routing separately. A bypassed or sleeping instance may disappear after a quarter second of processing.
 
@@ -301,14 +301,14 @@ Strength blends the residual with the input. Preserve attacks backs off processi
 
 1. Put **BOAR Excitation Extractor** alone on the recording track. Leave Link at 0. Start with Adaptive LPC, Monitor set to Excitation and conservative output gain. Compare Original and Removed. This is an estimated residual and can retain some pitch.
 2. Render the processed item or stem as WAV. Inspect the level before normalizing. Avoid rendering the downstream resonators into this sample.
-3. Load the WAV into a pitch-bending sampler on an instrument track. Set its root note, loop and wheel range there. Insert BOAR + Strex after the sampler, choose **Excitation → External** and **Audition → Live resonators**. Keep MIDI control off on BOAR for a stationary body. If you want body tracking too, route MIDI to both and choose a separate wheel range in BOAR.
+3. Load the WAV into a pitch-bending sampler on an instrument track. Set its root note, loop and wheel range there. Insert BOAR + Strex after the sampler, choose **Excitation → External** and **Map → Listen → Live resonators**. Keep MIDI control off on BOAR for a stationary body. If you want body tracking too, route MIDI to both and choose a separate wheel range in BOAR.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
 | Effect not listed | Install the primary file and required shared include at the paths above; refresh the FX browser. |
-| Source WAV field says Run BOAR + Strex Files.lua | Start the file helper from Actions; it services requests from the plugin. |
+| Import WAV file chooser says Run BOAR + Strex Files.lua | Start the file helper from Actions; it services requests from the plugin. |
 | MIDI instrument silent | Enable MIDI play and Strex direct, check channel filter, Dry and MUTE ALL. |
 | Dry plays but no resonator sound | Load/create a bank; enable FX to BOAR or Strex to BOAR, BOAR wet, and Wet. Check bank mix, mutes and solo. |
 | Automation not responding | Put BOAR Automation directly before BOAR + Strex; use the matching bank and pitch unit. |
