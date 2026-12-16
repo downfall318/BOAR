@@ -7,7 +7,7 @@ import shared/excitation.jsfx-inc
 
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
-slider2:0<0,10,1{Idle,Analyze A,Reserved,Clear ringing and MIDI,Analyze B,Remove B,Reserved,Super setup A,Reserved,MUTE ALL,Resume audio}>Action
+slider2:0<0,10,1{Idle,Analyze A,Reserved,Clear ringing and MIDI,Analyze B,Remove B,Reserved,Acoustic setup A,Reserved,MUTE ALL,Resume audio}>Action
 slider3:0<0,3,1{Free loop,Manual position,Project loop,Free ping-pong}>Transport
 slider4:0<0,100,0.01>Position / offset (%)
 slider5:0.08<-4,4,0.001>Rate
@@ -587,9 +587,9 @@ function anInsert(a,f,q,p) local(j,d,e)(
 );
 // Three fixed-duration bands. Packed complex FFT preserves stereo energy
 // even for anti-phase input; phase follows the locally dominant channel.
-function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,e,lr,li,rr,ri,m,ph,side,
+function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,lr,li,rr,ri,m,ph,side,
   pr,pm,ps,lo,hi,bin,off,fl,fr,den,f,fp,delta,q,w,left,right,flooramp,prom,
-  z,k,ba,bb,idx,area,base,fac,noise,ratio)(
+  k,idx,base,amp)(
   win=min(32768,max(64,2*floor(rate_in*(band==0 ? 0.085 : band==1 ? 0.0215 : 0.0055))));
   nn=64;while(nn<win)(nn*=2;);
   memset(anFFT,0,2*nn);
@@ -634,6 +634,7 @@ function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,e,lr,li,rr,ri,m,ph,side,
       fr=log(max(0.000000000001,anMag[i+1])/m);
       den=fl+fr;off=den < -0.000001 ? clamp(0.5*(fl-fr)/den,-0.5,0.5) : 0;
       f=(i+off)*bin;
+      amp=m*exp(-0.25*(fl-fr)*off);
       row && pm[i]>0.000001 && pm[i]>m*0.15 && ps[i]==side ? (
         delta=ph-pr[i]-2*$pi*i*hop/nn;
         delta-=2*$pi*floor(delta/(2*$pi)+0.5);
@@ -649,7 +650,7 @@ function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,e,lr,li,rr,ri,m,ph,side,
       w=(clamp(fr,right,right+1)-clamp(fl,left-1,left))*bin;
       q=f/sqrt(max(sqr(rate_in/win*0.5),w*w-sqr(1.44*rate_in/win)));
       prom=m/max(0.000000001,flooramp);
-      (anMode==3 || prom>1.35) ? anInsert(m,f,clamp(q,1,1200),prom);
+      (anMode==3 || prom>1.35) ? anInsert(amp,f,clamp(q,1,1200),prom);
     );
     pr[i]=ph;pm[i]=m;ps[i]=side;i+=1;
   );
@@ -670,7 +671,8 @@ function anAssign(j,k) local(t,c,p,gap,prev,old,dt,a,fall,run,z,oldf,olda)(
   gap==1 ? (
     t[4]=clamp(log(c[1]/oldf),-0.12,0.12);
     fall=log(max(0.000000001,olda)/max(0.000000001,c[]));
-    abs(t[4])<0.025 && fall>0.005 && fall<0.8 ? (
+    abs(t[4])<0.025 && fall>0.005 && fall<0.8 &&
+    row*hop>0.085*rate_in && row*hop<samples-0.085*rate_in ? (
       t[10]+=fall;t[11]+=1;
       t[11]>=5 && t[10]>=0.69 && t[11]*hop/rate_in>=0.025 && t[11]>t[13] ? (
         t[12]=t[10];t[13]=t[11];t[14]=c[1];
@@ -745,6 +747,7 @@ function anPrepareFinish() local(i,j,t,score,q,total,kept,k,best,slot,energy,bro
     anMode==3 ? q=60;
     aqWork[i]=q;
     score=t[6]*min(1,t[5]*hop/(rate_in*0.04));
+    !broad && anMode!=3 ? score*=min(1,t[9]/max(1,t[5]*3));
     !broad && anMode!=3 && t[5]<min(count,3) ? score=0;
     anCost[i]=score;i+=1;
   );
@@ -1231,7 +1234,8 @@ function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
   u=ptr+floor(at)*320+5*index; w=min(u+320,ptr+(n-1)*320+5*index);
   h=u[] && w[] ? u[]+(w[]-u[])*frac : max(u[],w[]);
   dest[]=h;
-  dest[1]=(u[1]+(w[1]-u[1])*frac)/max(0.000000001,maximum);
+  // Absolute uses recorded spectral amplitude; Relative uses one map-wide energy reference.
+  dest[1]=(u[1]+(w[1]-u[1])*frac)/max(0.000000001,(slider14==1 && measuredBank) ? 1 : maximum);
   dest[1]>0 ? dest[1]=slider14==2 ? 1 : dest[1]^slider13;
   dest[2]=u[2]+(w[2]-u[2])*frac;
   dest[3]=u[3]+(w[3]-u[3])*frac;
@@ -1358,6 +1362,7 @@ step<=0 ? (
   pdListening=pdDrawing && !browser && gdrag==6 && time_precise()-pdDragStamp<0.5;
   liveCount=bank=0;
   loop(bframes ? 2 : 1,
+  measuredBank=0;i=0;loop(64,measuredBank=max(measuredBank,aq[64*bank+i]);i+=1;);
   norm=0; i=0;
   loop(64,
     c=cfg+i*16; voiceIndex=i+64*bank; v=voices+voiceIndex*48;
@@ -1413,7 +1418,7 @@ step<=0 ? (
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
       measuredQ=aq[64*bank+(bank ? bi : i)];
-       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60 : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
+       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(1+7*pd[15])/2.75 : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
       fb=clamp(body[1]+c[15],0,0.985);
       qq*=2^(4*c[15]);
       alg==1 ? qq=max(0.65,qq*0.15);
@@ -1462,8 +1467,7 @@ step<=0 ? (
     i+=1;
   );
   // Imported maps already carry one bank-wide energy normalization.
-   measuredBank=0;i=0;loop(64,measuredBank=max(measuredBank,aq[64*bank+i]);i+=1;);
-   scale=slider14==0 ? (measuredBank>0 ? 1 : 1/sqrt(max(0.000001,norm))) : slider14==1 && measuredBank>0 ? 1 : 1/sqrt(slider9);
+      scale=slider14==0 ? (measuredBank>0 ? 1 : 1/sqrt(max(0.000001,norm))) : slider14==1 && measuredBank>0 ? 1 : 1/sqrt(slider9);
   i=64*bank; loop(64,
     v=voices+i*48; v[13]=(v[11]*scale-v[6])/step;
     v[11]>0 || abs(v[6])>0.00000001 || v[26]>0 ? (
@@ -1902,7 +1906,7 @@ function ctrlChoice(id,x,y,w,title,last,def,choices) local(v,tx,tw)(
 function ctrlItem(id,index) local(x,y,w,col,row)(
   col=floor(index/ctrlRows);row=index%ctrlRows;
   w=(gfx_w-20)/ctrlCols-6;x=10+col*(w+6);y=30+row*22;
-  id==2 ? ctrlChoice(id,x,y,w,"Action",7,0,"Idle|Analyze A|Clear ringing and MIDI|Analyze B|Remove B|Super setup A|MUTE ALL|Resume audio") :
+  id==2 ? ctrlChoice(id,x,y,w,"Action",7,0,"Idle|Analyze A|Clear ringing and MIDI|Analyze B|Remove B|Acoustic setup A|MUTE ALL|Resume audio") :
   id==3 ? ctrlChoice(id,x,y,w,"Transport",3,0,"Free loop|Manual position|Project loop|Free ping-pong") :
   id==4 ? ctrlNum(id,x,y,w,"Position / offset (%)",0,100,0.01,0) :
   id==5 ? ctrlNum(id,x,y,w,"Rate",-4,4,0.001,0.08) :
@@ -2081,7 +2085,7 @@ sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" 
 busy ? sprintf(#info,"Analyzing %d / %d",row,count);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
-status==-2 ? strcpy(#info,"No usable peaks - previous map retained");
+status==-2 ? strcpy(#info,"No confident resonances - previous map retained");
 function pageTitle(n)(
   n==0 ? "Play and import" : n==1 ? "Resonators" : n==2 ? "Crossfade" :
   n==3 ? "Levels and transitions" : n==4 ? "Input response" : "MIDI performance";
