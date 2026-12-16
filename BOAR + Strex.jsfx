@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.1.1 FFT Body estimate | MIT | downfall318/BOAR
+// v3.1.2 FFT unified import | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -1245,7 +1245,7 @@ function publishAnalysis()(
     diagInfo[4*targetB+2]=10*log10(max(0.000000001,diagResE/max(0.000000001,diagSrcE)));
     diagInfo[4*targetB+3]=samples>diagLen;
     diagInfo[4*targetB]=diagLen;diagAt=0;
-    status=shortened ? 2 : 1;
+    status=shortened ? 2 : 1;editB=targetB;slider60=0;
   ) : status=-2;
 );
 function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,share,blend,elapsedFit)(
@@ -1480,7 +1480,7 @@ function runControlAction()(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=0; panic(); memset(voices,0,6144);
+  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=importOpen=0; panic(); memset(voices,0,6144);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -1570,7 +1570,7 @@ pdReading ? (memset(pdLines,0,768);memset(pdSlots,0,576););
     pdReading ? pdRestoreLines();
   );
 );
-pdReading ? (mxDefault();mxOpen=mxConfirm=mxPick=mxVisited=ctrlCollapsed=ctrlAction=ctrlMenu=ctrlEdit=0;);
+pdReading ? (mxDefault();mxOpen=mxConfirm=mxPick=mxVisited=ctrlCollapsed=ctrlAction=ctrlMenu=ctrlEdit=importOpen=0;);
 mxVersion=pdReading ? 0 : 1;
 file_var(0,mxVersion);
 mxVersion==1 ? file_mem(0,mxCfg,13*mxStride);
@@ -2423,8 +2423,8 @@ function dropdownChevron(x,y)(
 );
 function ctrlChoice(id,x,y,w,title,last,def,choices) local(v,tx,tw)(
   tx=x+min(222,w*0.46);tw=x+w-tx;
-  v=id==2 ? ctrlAction : slider(id);
-  gright && hit(x,y,w,21) ? (id==2 ? ctrlAction=def : ctrlSet(id,def);v=def;);
+  v=id==359 ? floor(slider59/2) : slider(id);
+  gright && hit(x,y,w,21) ? (id==359 ? ctrlSet(59,2*def+(slider59&1)) : ctrlSet(id,def);v=def;);
   gpress && hit(tx,y,tw,21) ? (
     dropdownOpen(id,tx,y+21+uiOffset,tw,last,choices);gpress=0;
   );
@@ -2439,7 +2439,7 @@ function ctrlChoice(id,x,y,w,title,last,def,choices) local(v,tx,tw)(
 function ctrlItem(id,index) local(x,y,w,col,row)(
   col=floor(index/ctrlRows);row=index%ctrlRows;
   w=(gfx_w-20)/ctrlCols-6;x=10+col*(w+6);y=30+row*22;
-  id==2 ? ctrlChoice(id,x,y,w,"Action",7,0,"Idle|Analyze A|Clear ringing and MIDI|Analyze B|Remove B|Acoustic setup A|MUTE ALL|Resume audio") :
+  id==359 ? ctrlChoice(id,x,y,w,"Extractor link",16,0,"Off|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16") :
   id==3 ? ctrlChoice(id,x,y,w,"Transport",3,0,"Free loop|Manual position|Project loop|Free ping-pong") :
   id==4 ? ctrlNum(id,x,y,w,"Position / offset (%)",0,100,0.01,0) :
   id==5 ? ctrlNum(id,x,y,w,"Rate",-4,4,0.001,0.08) :
@@ -2449,9 +2449,6 @@ function ctrlItem(id,index) local(x,y,w,col,row)(
   id==23 ? ctrlNum(id,x,y,w,"Project anchor (s)",0,3600,0.01,0) :
   id==26 ? ctrlChoice(id,x,y,w,"Project sequence",1,0,"Off|Drawn position") :
   id==27 ? ctrlNum(id,x,y,w,"Sequence length (s)",0.1,300,0.1,16) :
-  id==58 ? ctrlChoice(id,x,y,w,"Analysis for next import",4,0,"Hybrid|Modal|Spectral envelope|Spectral motion|Body estimate") :
-  id==59 ? ctrlChoice(id,x,y,w,"Drop destination / link",33,0,"A|B|A link 1|B link 1|A link 2|B link 2|A link 3|B link 3|A link 4|B link 4|A link 5|B link 5|A link 6|B link 6|A link 7|B link 7|A link 8|B link 8|A link 9|B link 9|A link 10|B link 10|A link 11|B link 11|A link 12|B link 12|A link 13|B link 13|A link 14|B link 14|A link 15|B link 15|A link 16|B link 16") :
-  id==60 ? ctrlChoice(id,x,y,w,"Audition",5,0,"Live resonators|Listen to map|Live plus map|Source WAV|Captured spectrum|Residual") :
   id==61 ? ctrlNum(id,x,y,w,"Low modes below 300 Hz (dB)",-18,18,0.1,0) :
   id==62 ? ctrlNum(id,x,y,w,"Map tone level (dB)",-60,-12,0.5,-30) :
   id==9 ? ctrlNum(id,x,y,w,"Modes",1,64,1,64) :
@@ -2537,17 +2534,20 @@ function mxDial(x,y,a,b) local(key,k,r,val,hot,angle,last)(
 gfx_setfont(1,"Arial",14);
 // Preserve the original editor coordinate system below the upper controls.
 // One horizontal parameter per row at full height; two columns in shorter windows.
-ctrlCount=slider37==0 ? 15 : slider37==1 ? 10 : slider37==2 ? 8 : slider37==5 ? 11 : 9;
+ctrlCount=slider37==0 ? 12 : slider37==1 ? 10 : slider37==2 ? 8 : slider37==5 ? 11 : 9;
 ctrlCols=gfx_h>=536+34+22*ctrlCount ? 1 : 2;
 ctrlRows=ceil(ctrlCount/ctrlCols);
 ctrlNeeded=34+22*ctrlRows;
 ctrlPanelH=!ctrlCollapsed && gfx_h>=536+ctrlNeeded ? ctrlNeeded : 0;
-!ctrlPanelH ? (ctrlMenu!=300 && ctrlMenu!=58 ? ctrlMenu=0;ctrlEdit=0;);
+!ctrlPanelH ? (ctrlMenu!=300 ? ctrlMenu=0;ctrlEdit=0;);
 uiOffset=0;uiMouseY=mouse_y;uiH=gfx_h;
 ink(0.105,0.125,0.15);uiRect(0,0,gfx_w,gfx_h);
 uiOffset=ctrlPanelH;uiMouseY=mouse_y-uiOffset;uiH=gfx_h-uiOffset;
 pfPoll();
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
+// The import dialog owns all editor clicks while open.
+impClick=impRight=0;
+importOpen ? (impClick=gpress;impRight=gright;gpress=gright=gdrag=0;);
 !gdown ? (
   gdrag>=800 || (gdrag>=401 && gdrag<=403) ? sliderchange(-1);
   gdrag=0;pdDrawing ? (pdDrawing=0;sliderchange(-1););
@@ -2557,7 +2557,7 @@ ctrlMenu && (gpress || gright) ? (
   gpress && mouse_x>=ctrlMenuX && mouse_x<ctrlMenuX+ctrlMenuW*ctrlMenuCols &&
     mouse_y>=ctrlMenuY && mouse_y<ctrlMenuY+ctrlMenuRows*21 ? (
     ctrlPicked=floor((mouse_x-ctrlMenuX)/ctrlMenuW)*ctrlMenuRows+floor((mouse_y-ctrlMenuY)/21);
-    ctrlPicked<=ctrlMenuLast ? (ctrlMenu==300 ? selected=ctrlPicked*16+selected%16 : ctrlMenu==2 ? ctrlAction=ctrlPicked : ctrlSet(ctrlMenu,ctrlPicked););
+    ctrlPicked<=ctrlMenuLast ? (ctrlMenu==300 ? selected=ctrlPicked*16+selected%16 : ctrlMenu==359 ? ctrlSet(59,2*ctrlPicked+(slider59&1)) : ctrlSet(ctrlMenu,ctrlPicked););
   );
   ctrlMenu=gpress=gright=gdrag=0;
 );
@@ -2595,7 +2595,7 @@ gpress && previewPair && pointFocus && strlen(#pointText) ? (
 gpress || gright || !browser || !previewPair ? pointFocus=0;
 while((pointChar=gfx_getchar())>0)(
   ctrlEdit ? ctrlKey(pointChar) :
-    (pointChar==27 ? (ctrlMenu ? ctrlMenu=0 : pageOpen || pdMenu ? pageOpen=pdMenu=0 : mxPick ? mxPick=0;);pointFocus ? pointKey(pointChar););
+    (pointChar==27 ? (importOpen ? importOpen=0 : ctrlMenu ? ctrlMenu=0 : pageOpen || pdMenu ? pageOpen=pdMenu=0 : mxPick ? mxPick=0;);pointFocus ? pointKey(pointChar););
 );
 gpress && hit(6,3,113,24) ? (
   mutedAll ? mutedAll=0 : (killPending=1;mutedAll=1;);
@@ -2628,20 +2628,12 @@ ink(0.14,0.17,0.20);uiRect(123,4,218,23);
 ctrlPanelH ? (ink(0.44,0.68,0.63);uiRect(123,25,218,2););
 ink(0.86,0.88,0.88);sprintf(#pageLabel,"Controls   %s",pageTitle(slider37));label(129,8,#pageLabel);
 label(325,8,pageOpen ? "^" : "v");
-gfx_measurestr(#info,pageTextWidth,pageTextHeight);
-ctrlPanelH ? (
-  pageTextWidth<130 ? label(348,8,#info) : (
-    sprintf(#shortInfo,"%s  %.1f%%",editB ? "B" : source==3 ? "Empty A" : "A",100*gpos);
-    label(348,8,busy ? "Analyzing..." : status<0 ? "Import error" : status==2 ? "WAV shortened" : #shortInfo);
-  );
-) : (
-  pfBasename(#pfWavName,#pdWav);
-  sprintf(#pfWavText,"%.14s",pfToken && pfOp==3 ?
-    (gmem[65536]==2 ? "Opening..." : pfHelperAlive ? "Waiting..." : "Run Lua helper") :
-    strlen(#pfWavName) ? #pfWavName : "Choose WAV...");
-  button(348,4,130,#pfWavText,pfToken && pfOp==3) ? (pfRequest(3);gpress=0;);
-  ink(0.43,0.65,0.61);dropdownChevron(464,15);
+// Single entry point for source WAV, method and destination.
+sprintf(#importTitle,"%s",busy ? "Analyzing..." : status<0 ? "Import error" : "Import WAV...");
+button(348,4,130,#importTitle,importOpen) ? (
+  importOpen=!importOpen;pageOpen=ctrlMenu=ctrlEdit=0;gpress=0;
 );
+ink(0.43,0.65,0.61);dropdownChevron(464,15);
 
 button(701,4,107,"All channels",!slider48) ? (slider48=0;sliderchange(slider48););
 slider38 ? (
@@ -2993,21 +2985,11 @@ lane==8 ? (
 ) : lane==3 ? (
   // Direct monitor controls are visible even with the upper panel collapsed.
   gDiagW=min(150,(gwidth-12)/4);
-  // An import selector and dedicated Body button remain reachable in compact mode.
-  button(10,137,gDiagW,"Body estimate",slider58==4) ? (ctrlSet(58,4);gpress=0;);
-  ctrlCaption(#mapImportMode,"Hybrid|Modal|Spectral envelope|Spectral motion|Body estimate",slider58);
-  button(10+gDiagW+4,137,gDiagW,#mapImportMode,ctrlMenu==58) ? (
-    dropdownOpen(58,10+gDiagW+4,159+uiOffset,gDiagW,4,"Hybrid|Modal|Spectral envelope|Spectral motion|Body estimate");gpress=0;
-  );
-  button(10+2*(gDiagW+4),137,gDiagW,editB ? "Analyze B" : "Analyze A",0) && !busy ? (
-    ctrlSet(2,editB ? 4 : 1);gpress=0;
-  );
-  ink(0.44,0.68,0.63);label(10+3*(gDiagW+4),141,"FFT v3.1.1");
-  button(10,163,gDiagW,"Live resonators",slider60==0) ? (ctrlSet(60,0);gpress=0;);
-  button(10+gDiagW+4,163,gDiagW,"Source WAV",slider60==3) ? (ctrlSet(60,3);gpress=0;);
-  button(10+2*(gDiagW+4),163,gDiagW,beBank[8*editB] ? "Excitation est." : "Captured spectrum",slider60==4) ? (ctrlSet(60,4);gpress=0;);
-  button(10+3*(gDiagW+4),163,gDiagW,beBank[8*editB] ? "Removed color" : "Residual",slider60==5) ? (ctrlSet(60,5);gpress=0;);
-  gPlotTop=191;gPlotH=max(1,gh-54);
+  button(10,137,gDiagW,"Live resonators",slider60==0) ? (ctrlSet(60,0);gpress=0;);
+  button(10+gDiagW+4,137,gDiagW,"Source WAV",slider60==3) ? (ctrlSet(60,3);gpress=0;);
+  button(10+2*(gDiagW+4),137,gDiagW,beBank[8*editB] ? "Excitation est." : "Captured spectrum",slider60==4) ? (ctrlSet(60,4);gpress=0;);
+  button(10+3*(gDiagW+4),137,gDiagW,beBank[8*editB] ? "Removed color" : "Residual",slider60==5) ? (ctrlSet(60,5);gpress=0;);
+  gPlotTop=165;gPlotH=max(1,gh-28);
   // Log-frequency overview. Click a track to select it.
   gd=14; gj=0;
   loop(64,
@@ -3044,7 +3026,7 @@ lane==8 ? (
     beBank[8*editB] ? sprintf(#diagText,"Body estimate: %d pitch bins, %.0f-%.0f Hz F0 / %d voiced observations",beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4],beBank[8*editB+1]) :
     sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Map audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
     label(10,gh+161,#diagText);
-  ) : label(10,gh+161,status==-3 ? "Body estimate needs several clear harmonics; previous map retained." : "Choose Body estimate, then Analyze or drop a WAV.");
+  ) : label(10,gh+161,status==-3 ? "Body estimate needs several clear harmonics; previous map retained." : "Import a WAV to enable source diagnostics.");
 ) : (
 gseq=lane>=4; gcurve=lane==5 ? curve : seq; gn=gseq ? 257 : gcount; glimit=lane==2 ? 4 : 24;
 gpress && hit(10,137,gwidth,gh) && !busy && !pendingDrop && !manualRequest ? (
@@ -3213,7 +3195,7 @@ button(390,sxY+118,70,"Mix",!browser && !sxListen) ? (browser=solo=previewPair=s
 button(460,sxY+118,110,"Pads only",!browser && sxListen==1) ? (browser=solo=previewPair=0;sxListen=1;);
 button(570,sxY+118,110,"Body only",!browser && sxListen==2) ? (browser=solo=previewPair=0;sxListen=2;);
 button(680,sxY+118,130,"Routing",pdPage==2) ? pdPage=pdPage==2 ? 0 : 2;
-ctrlPanelH && hit(348,4,130,23) && !pageOpen ? (
+hit(348,4,130,23) && !pageOpen && !importOpen && (busy || status<0) ? (
   ink(0.14,0.17,0.20);uiRect(344,4,460,23);ink(0.86,0.88,0.88);label(348,8,#info);
 );
 pageOpen ? (
@@ -3248,33 +3230,20 @@ uiOffset=0;uiMouseY=mouse_y;uiH=gfx_h;
 ctrlPanelH ? (
   ink(0.12,0.15,0.18);uiRect(0,0,gfx_w,ctrlPanelH-2);
   ink(0.44,0.68,0.63);label(15,8,pageTitle(slider37));
-  ink(0.78,0.81,0.82);label(218,8,"Source WAV");
-  pfBasename(#pfWavName,#pdWav);
-  sprintf(#pfWavText,"%.32s",pfToken && pfOp==3 ?
-    (gmem[65536]==2 ? "Opening file dialog..." : pfHelperAlive ? "Waiting for file dialog..." : "Run BOAR + Strex Files.lua") :
-    strlen(#pfWavName) ? #pfWavName : slider1>0 ? "Legacy source" : "Choose WAV...");
-  button(305,3,270,#pfWavText,pfToken && pfOp==3) ? (pfRequest(3);gpress=0;);
-  ink(0.43,0.65,0.61);dropdownChevron(560,14);
-  slider37==0 ? (
-    button(580,3,108,"Run action",ctrlAction!=0) && ctrlAction!=0 ? (ctrlSet(2,ctrlAction+(ctrlAction>=2)+(ctrlAction>=5)+(ctrlAction>=6));ctrlAction=0;);
-  );
   button(gfx_w-118,3,108,"Collapse",0) ? (ctrlCollapsed=1;ctrlMenu=ctrlEdit=0;showControls(););
   slider37==0 ? (
-    ctrlItem(2,0);
-    ctrlItem(3,1);
-    ctrlItem(4,2);
-    ctrlItem(5,3);
-    ctrlItem(6,4);
-    ctrlItem(7,5);
-    ctrlItem(8,6);
-    ctrlItem(23,7);
-    ctrlItem(26,8);
-    ctrlItem(27,9);
-    ctrlItem(58,10);
-    ctrlItem(59,11);
-    ctrlItem(60,12);
-    ctrlItem(61,13);
-    ctrlItem(62,14);
+    ctrlItem(3,0);
+    ctrlItem(4,1);
+    ctrlItem(5,2);
+    ctrlItem(6,3);
+    ctrlItem(7,4);
+    ctrlItem(8,5);
+    ctrlItem(23,6);
+    ctrlItem(26,7);
+    ctrlItem(27,8);
+    ctrlItem(61,9);
+    ctrlItem(62,10);
+    ctrlItem(359,11);
   ) :
   slider37==1 ? (
     ctrlItem(9,0);
@@ -3340,12 +3309,56 @@ ctrlMenu ? (
   ctrlOption=0;loop(ctrlMenuLast+1,
     ctrlOX=ctrlMenuX+floor(ctrlOption/ctrlMenuRows)*ctrlMenuW;
     ctrlOY=ctrlMenuY+(ctrlOption%ctrlMenuRows)*21;
-    ctrlOption==(ctrlMenu==300 ? floor(selected/16) : ctrlMenu==2 ? ctrlAction : slider(ctrlMenu)) ? ink(0.22,0.37,0.35) :
+    ctrlOption==(ctrlMenu==300 ? floor(selected/16) : ctrlMenu==359 ? floor(slider59/2) : slider(ctrlMenu)) ? ink(0.22,0.37,0.35) :
       hit(ctrlOX,ctrlOY,ctrlMenuW,21) ? ink(0.19,0.25,0.28) : ink(0.17,0.21,0.25);
     uiRect(ctrlOX,ctrlOY,ctrlMenuW-1,20);
     ctrlCaption(#ctrlOptionText,#ctrlOptions,ctrlOption);
     ink(0.86,0.88,0.88);label(ctrlOX+6,ctrlOY+3,#ctrlOptionText);
     ctrlOption+=1;
   );
+);
+importOpen ? (
+  uiOffset=0;uiMouseY=mouse_y;gpress=impClick;gright=impRight;
+  iw=min(540,gfx_w-20);ix=floor((gfx_w-iw)/2);iy=32;ih=340;
+  // Dim the editor and draw a single import workflow.
+  gfx_set(0,0,0,0.54);gfx_rect(0,0,gfx_w,gfx_h);
+  ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
+  ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
+  ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.1.2");
+  button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
+  ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
+  pfBasename(#impFile,#pdWav);
+  sprintf(#impFileText,"%.40s",pfToken && pfOp==3 ? "Opening file dialog..." :
+    strlen(#impFile) ? #impFile : slider1>0 ? "Legacy source" : "Choose WAV...");
+  button(ix+92,iy+38,iw-106,#impFileText,pfToken && pfOp==3) ? (pfRequest(3);gpress=0;);
+  ink(0.78,0.81,0.82);label(ix+14,iy+74,"Bank");
+  button(ix+92,iy+69,80,"A",!(slider59&1)) ? (ctrlSet(59,2*floor(slider59/2));gpress=0;);
+  button(ix+176,iy+69,80,"B",slider59&1) ? (ctrlSet(59,2*floor(slider59/2)+1);gpress=0;);
+  ink(0.58,0.65,0.67);label(ix+265,iy+74,"Replaces selected bank");
+  ink(0.78,0.81,0.82);label(ix+14,iy+106,"Method");
+  // One list, visible in full: no nested dropdown and no hidden fifth option.
+  impM=0;loop(5,
+    impY=iy+100+impM*27;
+    ctrlCaption(#impMode,"Hybrid|Modal|Spectral envelope|Spectral motion|Body estimate",impM);
+    button(ix+92,impY,iw-106,#impMode,slider58==impM) ? (ctrlSet(58,impM);gpress=0;);
+    impM+=1;
+  );
+  ink(0.59,0.66,0.68);
+  label(ix+14,iy+240,slider58==4 ? "Fixed body coloration; use a scale or several notes." :
+    slider58==0 ? "Tracked peaks plus broadband texture." :
+    slider58==1 ? "Narrow tracked resonances." :
+    slider58==2 ? "Broad spectral energy bands." : "Creative moving spectral peaks.");
+  button(ix+14,iy+266,iw-28,busy ? "Analyzing..." : "Import and analyze",0) && !busy ? (
+    ctrlSet(2,(slider59&1) ? 4 : 1);importOpen=0;gpress=0;
+  );
+  button(ix+14,iy+296,108,"Cancel",0) ? (importOpen=0;gpress=0;);
+  bframes ? button(ix+130,iy+296,128,impRemove ? "Confirm remove B" : "Remove bank B",impRemove) && !busy ? (
+    impRemove ? (ctrlSet(2,5);impRemove=0;importOpen=0;) : impRemove=1;gpress=0;
+  );
+  ink(0.59,0.66,0.68);label(ix+iw-170,iy+302,"Drop WAV also works");
+  gpress && !hit(ix,iy,iw,ih) ? importOpen=0;
+  !importOpen ? impRemove=0;
+  gpress=gright=0;
 );
 gold=gdown; grlast=mouse_cap&2;
