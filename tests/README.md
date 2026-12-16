@@ -1,4 +1,4 @@
-# Candidate verification
+# FFT branch verification
 
 The primary effect is `BOAR + Strex.jsfx`. Keep the shared excitation include beside it. The candidate uses the same extractor link numbering and per-bank automation packet format as the previous BOAR.
 
@@ -8,22 +8,20 @@ From the repository root with a static ysfx build:
 
 ```sh
 build_test() { g++ -std=c++17 -I"$YSFX/include" "tests/$1.cpp" "$YSFX/build/libysfx.a" -lpthread -ldl -o "/tmp/$1"; }
-for t in pads pads_ui matrix try automation bank extraction vibrato; do build_test "$t"; done
+for t in pads pads_ui matrix try automation extraction fft; do build_test "$t"; done
 /tmp/pads
 python tests/pads_ui.py /tmp/pads_ui
 python tests/pads_ui.py /tmp/matrix
 python tests/try.py /tmp/try
 /tmp/automation
-python tests/bank_fixture.py
-/tmp/bank
 python tests/fixture.py
 /tmp/extraction
-python tests/fixture.py vibrato
-/tmp/vibrato
+python tests/fft_fixture.py
+/tmp/fft
 lua tests/add_envelope.lua
 ```
 
-The adapted tests use manually created banks rather than the removed factory demos. The UI tests copy the shared include into their temporary directory. The tests have been ported but have not been executed against a running REAPER or compiled ysfx host during this migration.
+The FFT regression imports an anti-phase stereo recording of two exponentially decaying modes (150 Hz, Q≈59; 700 Hz, Q≈122). It checks recovered frequency/Q, decay envelope, A/B independence, saved state and each analysis mode. The old bank and vibrato tests assert the obsolete frame interval and Super Resolution setting and are not part of the FFT suite. The remaining adapted tests use manually created banks rather than the removed factory demos. The UI tests copy the shared include into their temporary directory. The FFT test and updated suite have not been executed against a running REAPER or compiled ysfx host; execute the commands above before release.
 
 ## Historical tests
 
