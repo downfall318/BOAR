@@ -2103,7 +2103,7 @@ function runControlAction()(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=importOpen=0; panic(); memset(voices,0,6144);
+  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=importOpen=meOpen=meFocus=0; panic(); memset(voices,0,6144);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -2822,7 +2822,7 @@ resumeGain<1 ? (
 );
 );
 @gfx 820 920
-!pendingDrop && gfx_getdropfile(0,#droppedPath) ? (
+!meOpen && !pendingDrop && gfx_getdropfile(0,#droppedPath) ? (
   gfx_getdropfile(-1);
   pendingDrop=lane==7 && !browser ? 3 : 1+(slider59&1);
   pendingDrop!=3 ? (strcpy(#pdWav,#droppedPath);importOpen=0;);
@@ -2910,6 +2910,109 @@ function pdSeedSlot(map,rows,side,idx) local(ptr,hz)(
   centers[64*side+idx]=hz;
   !side && source==3 ? source=4;
 );
+// Manual entry: signed lane values, source seconds, native bank slot.
+function meNumber(txt) local(i,n,ch,sg,dp,sc,num,digits,bad)(
+  i=0;n=strlen(txt);sg=1;dp=digits=num=bad=0;sc=0.1;
+  str_getchar(txt,0)==45 ? (sg=-1;i+=1;) : str_getchar(txt,0)==43 ? i+=1;
+  while(i<n && !bad)(
+    ch=str_getchar(txt,i);
+    ch==46 ? (dp ? bad=1 : dp=1;) :
+    ch>=48 && ch<=57 ? (digits+=1;dp ? (num+=(ch-48)*sc;sc*=0.1;) : num=10*num+ch-48;) : bad=1;
+    i+=1;
+  );
+  meParsed=sg*num;digits>0 && !bad;
+);
+function meValue(shape,v1,v2,u,duty) local(p)(
+  p=u-floor(u);
+  shape==0 ? v1+(v2-v1)*clamp(u,0,1) :
+  shape==1 ? (p<duty ? v2 : v1) :
+  shape==2 ? v1+(v2-v1)*(0.5+0.5*sin(2*$pi*p)) :
+  v1+(v2-v1)*(p<duty ? p/duty : (1-p)/(1-duty));
+);
+function meStart()(
+  meOpen=1;meBank=editB;meLane=lane<=2 ? lane : 0;meShape=0;meFocus=0;
+  sprintf(#meSlot,"%d",1+(editB ? partner(selected) : selected));
+  strcpy(#meT1,"0");sprintf(#meT2,"%.9f",editB ? bduration : duration);
+  strcpy(#meV1,"0");strcpy(#meV2,"0");strcpy(#meRate,"1");
+  strcpy(#mePhase,"0");strcpy(#meDuty,"50");strcpy(#meError,"");
+  ctrlMenu=ctrlEdit=pageOpen=pdMenu=pointFocus=gdrag=0;
+);
+function meField(id,x,y,w,title,txt)(
+  ink(0.78,0.81,0.82);label(x,y+4,title);
+  sprintf(#meFieldText,"%s%s",txt,meFocus==id ? "_" : "");
+  button(x+126,y,w-126,#meFieldText,meFocus==id) ? (meFocus=id;meReplace=1;gpress=0;);
+);
+function meKey(k) local(txt,n)(
+  k==27 ? (meOpen=meFocus=0;) :
+  k==13 || k==10 ? meFocus=0 :
+  k==9 ? (meFocus=meFocus%(meShape==0 ? 5 : meShape==2 ? 7 : 8)+1;meReplace=1;) :
+  meFocus ? (
+    txt=meFocus==1 ? #meSlot : meFocus==2 ? #meT1 : meFocus==3 ? #meT2 :
+        meFocus==4 ? #meV1 : meFocus==5 ? #meV2 : meFocus==6 ? #meRate : meFocus==7 ? #mePhase : #meDuty;
+    n=strlen(txt);
+    k==8 ? (meReplace ? (strcpy(txt,"");meReplace=0;) : str_setlen(txt,max(0,n-1));) :
+    (k>=48 && k<=57 || k==45 || k==43 || k==46) ? (
+      meReplace ? (strcpy(txt,"");meReplace=0;n=0;);
+      n<20 ? str_setchar(txt,n,k);
+    );
+  );
+);
+function meExpand(map,side) local(j,k,p,src,dst)(
+  j=256;loop(255,
+    src=map;dst=map+j*320;
+    loop(320,dst[]=src[]+(src[320]-src[])*j/256;src+=1;dst+=1;);j-=1;
+  );
+  j=0;loop(320,map[320+j]=map[j]+(map[320+j]-map[j])/256;j+=1;);
+  p=qMap+262144*side;j=256;
+  loop(255,k=0;loop(64,p[64*j+k]=p[k]+(p[64+k]-p[k])*j/256;k+=1;);j-=1;);
+  k=0;loop(64,p[64+k]=p[k]+(p[64+k]-p[k])/256;k+=1;);
+  side ? (bframes=257;bspan=256;) : (frames=257;aspan=256;);
+);
+function meApply() local(idx,t1,t2,v1,v2,hz,phase,duty,ok,lim,rows,dur,map,i,a,b,step,u,span)(
+  ok=meNumber(#meSlot);idx=meParsed-1;
+  ok=meNumber(#meT1)&&ok;t1=meParsed;
+  ok=meNumber(#meT2)&&ok;t2=meParsed;
+  ok=meNumber(#meV1)&&ok;v1=meParsed;
+  ok=meNumber(#meV2)&&ok;v2=meParsed;
+  hz=1;phase=0;duty=0.5;
+  meShape ? (
+    ok=meNumber(#meRate)&&ok;hz=meParsed;
+    ok=meNumber(#mePhase)&&ok;phase=meParsed/360;
+    meShape!=2 ? (ok=meNumber(#meDuty)&&ok;duty=meParsed/100;);
+  );
+  rows=meBank ? bframes : frames;dur=meBank ? bduration : duration;
+  lim=meLane==2 ? 4 : 24;
+  !ok ? strcpy(#meError,"Enter valid numbers in all visible fields.") :
+  busy || pendingDrop || manualRequest ? strcpy(#meError,"Finish import or analysis first.") :
+  rows<2 || dur<=0 ? strcpy(#meError,"Bank is empty. Create or import it first.") :
+  idx<0 || idx>=64 || idx!=floor(idx) ? strcpy(#meError,"Resonator must be an integer from 1 to 64.") :
+  t1<0 || t2<=t1 || t2>dur+0.00000001 ? strcpy(#meError,"Use 0 <= Time 1 < Time 2 <= bank duration.") :
+  abs(v1)>lim || abs(v2)>lim ? sprintf(#meError,"Values must be between -%d and +%d.",lim,lim) :
+  meShape && (hz<=0 || duty<=0 || duty>=1 || abs(phase)>1000000) ? strcpy(#meError,"Positive rate; duty/symmetry strictly between 0 and 100%.") : (
+    t2=min(t2,dur);
+    span=rows==2 ? 256 : max(1,meBank ? bspan : source ? aspan : rows-1);
+    step=dur/span;
+    a=clamp(floor(t1/step+0.5),0,(rows==2 ? 257 : rows)-1);
+    b=clamp(floor(t2/step+0.5),0,(rows==2 ? 257 : rows)-1);
+    b<=a ? strcpy(#meError,"Interval is shorter than the available map resolution.") :
+    meShape && (hz*step>0.125 || (meShape!=2 && hz*step>min(duty,1-duty)/2)) ?
+      strcpy(#meError,"Rate is too high for the map resolution or duty/symmetry.") : (
+      map=meBank ? secondary : active;
+      rows==2 ? (meExpand(map,meBank);rows=257;);
+      !centers[64*meBank+idx] ? pdSeedSlot(map,rows,meBank,idx);
+      pdLines[6*(64*meBank+idx)+meLane]=0;
+      meLane==0 ? copyPitch[64*meBank+idx]=1;
+      i=a;loop(b-a+1,
+        u=meShape ? (i-a)*step*hz+phase : (i-a)/(b-a);
+        map[320*i+5*idx+2+meLane]=meValue(meShape,v1,v2,u,duty);i+=1;
+      );
+      editB=meBank;selected=meBank ? ownerof(idx) : idx;lane=meLane;
+      browser=mxOpen=solo=previewPair=pdReceipt=pdDrawing=0;
+      meFocus=meOpen=0;sliderchange(-1);
+    );
+  );
+);
+
 function pdFlat(k,val) local(p)(
   p=pdLines+6*(64*editB+gDest);
   p[k+3]=val;p[k]=1;
@@ -3219,7 +3322,8 @@ uiOffset=ctrlPanelH;uiMouseY=mouse_y-uiOffset;uiH=gfx_h-uiOffset;
 pfPoll();
 gdown=mouse_cap&1; gpress=gdown && !gold; gright=(mouse_cap&2) && !grlast;
 // The import dialog owns all editor clicks while open.
-impClick=impRight=0;
+impClick=impRight=meClick=0;
+meOpen ? (meClick=gpress;gpress=gright=gdrag=0;) :
 importOpen ? (impClick=gpress;impRight=gright;gpress=gright=gdrag=0;);
 !gdown ? (
   gdrag>=800 || (gdrag>=401 && gdrag<=403) ? sliderchange(-1);
@@ -3267,7 +3371,7 @@ gpress && previewPair && pointFocus && strlen(#pointText) ? (
 );
 gpress || gright || !browser || !previewPair ? pointFocus=0;
 while((pointChar=gfx_getchar())>0)(
-  ctrlEdit ? ctrlKey(pointChar) :
+  meOpen ? meKey(pointChar) : ctrlEdit ? ctrlKey(pointChar) :
     (pointChar==27 ? (importOpen ? importOpen=0 : ctrlMenu ? ctrlMenu=0 : pageOpen || pdMenu ? pageOpen=pdMenu=0 : mxPick ? mxPick=0;);pointFocus ? pointKey(pointChar););
 );
 gpress && hit(6,3,113,24) ? (
@@ -3280,8 +3384,8 @@ label(13,7,mutedAll ? "RESUME" : "MUTE ALL");
 button(480,4,65,browser ? "Hear A" : "Edit A",!editB) ? (editB=0;solo=0;);
 bframes ? (
   button(545,4,65,browser ? "Hear B" : "Edit B",editB) ? (editB=1;solo=0;);
-  sprintf(#mix,"B %.1f%%",100*cfg[selected*16+10]); label(616,8,#mix);
 ) : label(550,8,"B empty");
+button(616,4,85,"Manual...",meOpen) && !importOpen ? (meStart();gpress=0;);
 gmap=editB ? secondary : active;
 gcount=editB ? bframes : frames;
 gpeak=editB ? bpeak : peak;
@@ -4100,4 +4204,49 @@ importOpen ? (
   !importOpen ? impRemove=0;
   gpress=gright=0;
 );
+meOpen ? (
+  uiOffset=0;uiMouseY=mouse_y;gpress=meClick;
+  meW=min(540,gfx_w-20);meX=floor((gfx_w-meW)/2);meY=20;meH=422;
+  gfx_set(0,0,0,0.54);gfx_rect(0,0,gfx_w,gfx_h);
+  ink(0.13,0.16,0.19);uiRect(meX,meY,meW,meH);
+  ink(0.45,0.68,0.63);uiRect(meX,meY,meW,2);
+  ink(0.86,0.88,0.88);label(meX+14,meY+12,"Manual resonator entry");
+  button(meX+meW-36,meY+5,30,"X",0) ? (meOpen=meFocus=0;gpress=0;);
+  label(meX+14,meY+43,"Bank");
+  button(meX+140,meY+38,60,"A",!meBank) ? (
+    meBank=0;sprintf(#meT2,"%.9f",duration);meFocus=0;gpress=0;
+  );
+  button(meX+204,meY+38,60,"B",meBank) ? (
+    meBank=1;sprintf(#meT2,"%.9f",bduration);meFocus=0;gpress=0;
+  );
+  sprintf(#meDuration,"%s %.6f s",meBank && !bframes ? "Empty" : "Duration:",meBank ? bduration : duration);
+  ink(0.59,0.66,0.68);label(meX+273,meY+43,#meDuration);
+  meField(1,meX+14,meY+68,meW-28,"Resonator (1-64)",#meSlot);
+  meField(2,meX+14,meY+96,meW-28,"Time 1 (s)",#meT1);
+  meField(3,meX+14,meY+124,meW-28,"Time 2 (s)",#meT2);
+  label(meX+14,meY+157,"Parameter");
+  button(meX+140,meY+152,83,"Pitch (st)",meLane==0) ? (meLane=0;meFocus=0;gpress=0;);
+  button(meX+224,meY+152,83,"Gain (dB)",meLane==1) ? (meLane=1;meFocus=0;gpress=0;);
+  button(meX+308,meY+152,90,"Q (oct)",meLane==2) ? (meLane=2;meFocus=0;gpress=0;);
+  meField(4,meX+14,meY+180,meW-28,meShape ? "Value 1 (low)" : "Value 1 (start)",#meV1);
+  meField(5,meX+14,meY+208,meW-28,meShape ? "Value 2 (high)" : "Value 2 (end)",#meV2);
+  label(meX+14,meY+241,"Function");
+  meBW=(meW-154)/4;meI=0;loop(4,
+    ctrlCaption(#meShapeName,"Line|Square|Sine|Triangle",meI);
+    button(meX+140+meI*meBW,meY+236,meBW,#meShapeName,meShape==meI) ? (meShape=meI;meFocus=0;gpress=0;);
+    meI+=1;
+  );
+  meShape ? (
+    meField(6,meX+14,meY+264,meW-28,"Rate (Hz)",#meRate);
+    meField(7,meX+14,meY+292,meW-28,"Phase (degrees)",#mePhase);
+    meShape!=2 ? meField(8,meX+14,meY+320,meW-28,meShape==1 ? "High duty (%)" : "Rise time (%)",#meDuty);
+  );
+  ink(0.59,0.66,0.68);
+  label(meX+14,meY+350,"Only the selected lane and time range are overwritten.");
+  button(meX+14,meY+371,115,"Apply",0) ? (meApply();gpress=0;);
+  button(meX+134,meY+371,100,"Cancel",0) ? (meOpen=meFocus=0;gpress=0;);
+  ink(0.88,0.62,0.49);label(meX+14,meY+402,#meError);
+  gpress=gright=0;
+);
+
 gold=gdown; grlast=mouse_cap&2;
