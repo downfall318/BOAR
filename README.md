@@ -148,13 +148,25 @@ Q is measured independently of the drawn Q lane and saved with the project. Shar
 
 ### Body estimate (excitation-aware import)
 
-FFT v3.1.2 identifies itself as **JS: BOAR + Strex (FFT)** in REAPER. Click **Import WAV...**, choose the source and bank, select **Body estimate**, then click **Import and analyze**. All five methods are visible in the dialog. The version label is in the dialog.
+FFT v3.2.0 identifies itself as **JS: BOAR + Strex (FFT)** in REAPER. Click **Import WAV...**, choose the source and bank, select **Body estimate**, then click **Import and analyze**. All five methods are visible in the dialog. The version label is in the dialog.
 
 Use **Body estimate** instead of Modal or Hybrid for a sustained pitched instrument such as violin. The analysis estimates a fundamental from the harmonic lattice, rejects ambiguous or weakly harmonic frames, removes a fitted per-frame level and broad spectral tilt, and pools the remaining relative harmonic amplitudes in 24 logarithmic absolute-frequency bands from 100 Hz to 12 kHz. Long repetitions of one pitch receive diminishing weight. Bands are smoothed locally and unsupported extremes are not extrapolated. The imported map is stationary, with nominal broad-band Q rather than damping inferred from the sustained harmonics. It is a relative coloration proxy, not a calibrated physical transfer function.
 
 For best results, record one instrument with the same microphone position, playing several distinct pitches or a scale, avoiding chords and strong room effects. A single note provides sparse harmonic samples; pitch diversity reported in Map is a coverage indicator, not a confidence probability. If no sufficiently harmonic frames are found, the previous map remains intact. Per-note bowing spectrum, source tilt and body response are not uniquely separable from output-only audio; even a scale cannot establish a true impulse response without excitation assumptions.
 
 On a Body estimate bank, the Map **Listen** menu offers **Excitation estimate** and **Removed coloration**. The former applies a bounded attenuation-only zero-phase inverse spectral envelope to the source recording; the latter is the source minus that estimate. Both retain source phase and the same monitor level. These are diagnostic previews of a statistical coloration estimate, not a recovered dry bow signal or a physical excitation/resonance decomposition. Use Live resonators to hear the stationary map with an independent exciter.
+
+### Automatic response calibration (FFT v3.2.0)
+
+Imported modal resonators now have unity gain at their individual center frequencies before map strength and user gain are applied; the imported Bandpass algorithm likewise uses its actual unity-peak biquad instead of an energy boost and reduced Q. Manual/creative resonators retain their former normalization. Higher Q still rings longer, but no longer increases steady-state center gain by itself.
+
+Body estimate additionally fits the sum of the real-output modal transfer functions to the estimated envelope. It uses 96 logarithmic frequency samples, nonnegative bounded per-mode gains, confidence weights, and up to 100 projected-gradient iterations with backtracking. Both real and imaginary responses are included so overlap and phase cancellation matter. The supported target is normalized to a nominal maximum of 0.65, not to an absolute measured acoustic sensitivity. Relative and Absolute balance retain these fitted strengths; Uniform deliberately discards them. The body fit uses nominal Q without the pad-sustain multiplier. Other imported maps retain their existing map normalization, with individual center-gain correction.
+
+Map displays **Target** and **Fitted (reference)** curves for fitted bodies, plus confidence-weighted RMS magnitude error in dB before and after optimization. This reference is saved with the bank. It is computed at import at the host sample rate, using the default uncoupled Modal algorithm, nominal Q, all fitted modes, neutral tuning/gain edits and the mono response. The graph is not a live measurement; changing Q, mode count, algorithm, tuning, stereo width, coupling, sample rate, saturation or automation can change the actual response. Reimport to regenerate the reference at a different sample rate.
+
+To listen to the calibrated body, select Body estimate in Import WAV, reimport, then choose Live resonators. Start with Modal, Q 60, Strength contrast 1, Relative, 64 modes, zero transpose/drift and no coupling. Use an independent exciter, Wet 100%, Dry 0%, and adjust output trim. Calibration makes the wet response intentionally less aggressive; it does not automatically change the user's mix or output gain.
+
+The Python numerical reference compares a synthetic envelope against the analytic fit and checks its complex response against the direct recursive impulse response. It is not a host execution test.
 
 ### Analysis diagnostics and A/B listening
 
