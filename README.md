@@ -45,6 +45,7 @@ Requires a recent REAPER version supporting 256 JSFX parameters. WAV drag-and-dr
 - **Sound design:** edit Pitch, Gain and Q, audition individual modes, crossfade the banks and open Matrix to configure coupling.
 - **Manual entry:** click **Manual...** beside the bank buttons. Select A/B, native resonator 1–64, source time range in seconds and Pitch (st), Gain (dB) or Q (octaves). Enter endpoints for Line or two levels, rate and phase for Square, Sine and Triangle. Square adds duty cycle; Triangle adds rise time. Independent **Time: 0–1** and **Value: 0–1** toggles convert the entered numbers between physical and normalized units. Normalized time spans the bank duration; normalized value 0.5 is neutral (pitch/gain ±24, Q ±4 octaves). Apply writes only the selected lane and interval, at the map's frame resolution.
 - **Validate:** import with Body estimate and choose **Map → Listen** to compare Source WAV, Excitation estimate, Reconstructed WAV and Reconstruction error. The Matrix toolbar toggles fitted coupling.
+- **Export excitation:** after Body estimate analysis, select Edit A or Edit B and open **Map → Save excitation WAV**. Run the updated `BOAR + Strex Files.lua` helper for the file dialog. Exports the raw inverse estimate as stereo 32-bit float WAV at the original sample rate, without audition gain or fades. The diagnostic buffer is limited to 262,144 frames and is not saved in project state; reanalyze after reopening a project.
 
 ## Companion tools
 
