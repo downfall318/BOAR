@@ -101,14 +101,14 @@ local function save_excitation(path)
   if not ok or not closed then error(err or closeerr or "WAV write failed") end
 end
 local function choose(op)
-  local wav=op==3 or op==4
+  local wav=op==3 or op==4 or op==5
   local saving=op==1 or op==4
-  local key=op==4 and "excitation" or wav and "wav" or "preset"
+  local key=(op==4 or op==5) and "excitation" or wav and "wav" or "preset"
   local initial=R.GetExtState("StrexPadsFiles",key)
   if initial=="" then
     initial=op==4 and (R.GetResourcePath().."/excitation.wav") or wav and (R.GetResourcePath().."/Data/BOAR/") or (R.GetResourcePath().."/")
   end
-  local caption=op==1 and "Save BOAR + Strex preset" or op==2 and "Load BOAR + Strex preset" or op==4 and "Save excitation WAV" or "Choose source WAV"
+  local caption=op==1 and "Save BOAR + Strex preset" or op==2 and "Load BOAR + Strex preset" or op==4 and "Save excitation WAV" or op==5 and "Load Strex excitation WAV" or "Choose source WAV"
   local filter=wav and "WAV audio|*.wav" or "BOAR + Strex preset|*.strexpads"
   local ok,path
   if not saving then
@@ -142,7 +142,7 @@ local function process(op)
   elseif op==2 then
     values=read_preset(path)
     for i,v in ipairs(values) do put(15+i,v) end
-  elseif op==3 then
+  elseif op==3 or op==5 then
     local f=assert(io.open(path,"rb"));f:close()
   elseif op==4 then save_excitation(path)
   else error("Unknown request") end
