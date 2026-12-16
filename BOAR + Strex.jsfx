@@ -1094,6 +1094,45 @@ function pdExcLoad(h) local(ch,sr,n,j,short)(
     file_close(h);
   );
 );
+// Independent neutral export job. Hold the file helper's token while
+// preparing; publish the completed raw-level stereo buffer atomically.
+function pdNeuExportStep() local(base,n,sr,ptr,at,edge,hp,l,r)(
+  base=65536;n=pdNeuExportN;sr=pdNeuExportSR;
+  gmem[base+2]!=pdNeuExportToken || gmem[base]!=-1 ? pdNeuExportRun=0 :
+  busy || pendingDrop || manualRequest || diagInfo[4*pdNeuExportSide]!=n ||
+    diagInfo[4*pdNeuExportSide+1]!=sr || !rcInfo[4*pdNeuExportSide] ? (
+      pdNeuExportRun=0;gmem[base]=5;
+  ) : (
+    pdNeuExportRun==1 ? (
+      ptr=diagStore+4*diagCap*pdNeuExportSide+2*diagCap;
+      loop(min(4,pdNeuExportRows-pdNeuExportDone),
+        pdRemAnalyzeFrame(pdNeuExportDone,pdNeuExportSize,sr,pdNeuExportHop,ptr,n,1,0,pdNeuExportMap,pdNeuExportRow);
+        pdNeuExportDone+=1;
+      );
+      pdNeuExportDone>=pdNeuExportRows ? (
+        pdNeuExportRun=2;pdNeuExportAt=0;memset(pdNeuExportSt,0,pdRemStride);
+        pdNeuExportPrevL=pdNeuExportPrevR=pdNeuExportHPL=pdNeuExportHPR=0;
+      );
+    ) : (
+      hp=exp(-2*$pi*20/sr);
+      loop(min(4096,n-pdNeuExportAt),
+        at=pdNeuExportAt;
+        !(at%32) ? pdNeuCoeffs(pdNeuExportSt,pdNeuExportMap,pdNeuExportRow,pdNeuExportRows,pdNeuExportHop,n,at,0,1,sr,0);
+        pdNeuSample(pdNeuExportSt);
+        edge=min(1,min(at,n-1-at)/max(1,min(n/4,sr*0.002)));
+        l=pdNeuL*edge;r=pdNeuR*edge;
+        pdNeuExportHPL=l-pdNeuExportPrevL+hp*pdNeuExportHPL;
+        pdNeuExportHPR=r-pdNeuExportPrevR+hp*pdNeuExportHPR;
+        pdNeuExportPrevL=l;pdNeuExportPrevR=r;
+        gmem[131072+2*at]=pdNeuExportHPL;gmem[131073+2*at]=pdNeuExportHPR;
+        pdNeuExportAt+=1;
+      );
+      pdNeuExportAt>=n ? (
+        pdNeuExportRun=0;gmem[base+4]=time_precise();gmem[base]=1;
+      );
+    );
+  );
+);
 function pdExcDispatch() local(req,side,n)(
   req=pdExcRequest;pdExcRequest=0;pdExcResult=0;
   req==1 ? (pdExcSource=0;pdFitRun=0;pdExcRevision+=1;sliderchange(-1);) :
@@ -2818,7 +2857,7 @@ mxVersion=pdReading ? 0 : 1;
 file_var(0,mxVersion);
 mxVersion==1 ? file_mem(0,mxCfg,13*mxStride);
 // Append paths without changing the old project or legacy slot format.
-pdReading ? (strcpy(#pdWav,"");strcpy(#pdFileName,"");pfToken=0;);
+pdReading ? (strcpy(#pdWav,"");strcpy(#pdFileName,"");pdNeuExportRun && gmem[65538]==pdNeuExportToken && gmem[65536]==-1 ? gmem[65536]=0;pdNeuExportRun=0;pfToken=0;);
 pfVersion=pdReading ? 0 : 1;
 (!pdReading || file_avail(0)>0) ? file_var(0,pfVersion);
 pfVersion==1 ? (file_string(0,#pdWav);file_string(0,#pdFileName););
@@ -2937,6 +2976,7 @@ pendingDrop ? (
   pendingDrop=0;
 );
 pdExcRequest ? pdExcDispatch();
+pdNeuExportRun ? pdNeuExportStep();
 pdFitRequest ? pdFitStart();
 pdFitRun && (busy || pendingDrop || pdExcSource!=pdFitSide+1 || diagInfo[4*pdFitSide]!=pdExcN) ? (
   pdFitRun=0;pdFitStatus=-2;
@@ -3770,12 +3810,12 @@ function pfReadPath(dst) local(i,n)(
 function pfRequest(op) local(i,base,n,ptr)(
   base=65536;
   pfToken ? (
-    gmem[base+2]==pfToken && gmem[base]==1 ? (
+    gmem[base+2]==pfToken && (gmem[base]==1 || gmem[base]==-1) ? (
       // Cancel an unclaimed request by clicking the same field again.
-      pfOp==op ? (gmem[base]=0;pfToken=0;pfStatus("File request canceled");) : pfStatus("Another file request is open");
+      pfOp==op ? (gmem[base]=0;pfToken=0;pdNeuExportRun=0;pfStatus("File request canceled");) : pfStatus("Another file request is open");
     ) : pfStatus("File dialog open");
   ) : gmem[base]!=0 ? pfStatus("Another file request is open") :
-  op==4 && (busy || pendingDrop || manualRequest || !diagInfo[4*editB] || !rcInfo[4*editB]) ?
+  (op==4 || op==6) && (busy || pendingDrop || manualRequest || !diagInfo[4*editB] || !rcInfo[4*editB]) ?
     pfStatus("Analyze with Body estimate first") : (
     gmem[base+5]+=1;pfToken=gmem[base+5];pfOp=op;
     gmem[base+2]=pfToken;gmem[base+3]=op;gmem[base+4]=time_precise();
@@ -3790,8 +3830,18 @@ function pfRequest(op) local(i,base,n,ptr)(
       gmem[base+8]=n;gmem[base+9]=diagInfo[4*editB+1];
       i=0;loop(2*n,gmem[131072+i]=ptr[i];i+=1;);
     );
-    gmem[base+6]=0;gmem[base]=1;
-    pfStatus(pfHelperAlive ? "Opening file dialog..." : "Run BOAR + Strex Files.lua");
+    gmem[base+6]=0;
+    op==6 ? (
+      pdNeuExportToken=pfToken;pdNeuExportSide=editB;pdNeuExportN=floor(diagInfo[4*editB]);
+      pdNeuExportSR=diagInfo[4*editB+1];pdNeuExportHop=max(256,ceil(pdNeuExportSR*0.01));
+      pdNeuExportSize=pdNeuExportSR<=48000 ? 2048 : pdNeuExportSR<=96000 ? 4096 : 8192;
+      pdNeuExportRows=ceil((pdNeuExportN-1)/pdNeuExportHop)+1;pdNeuExportDone=0;pdNeuExportAt=0;
+      gmem[base+8]=pdNeuExportN;gmem[base+9]=pdNeuExportSR;
+      gmem[base]=-1;pdNeuExportRun=1;pfStatus("Preparing neutral WAV...");
+    ) : (
+      gmem[base]=1;
+      pfStatus(pfHelperAlive ? "Opening file dialog..." : "Run BOAR + Strex Files.lua");
+    );
   );
 );
 function pfPoll() local(base,state,i)(
@@ -3808,6 +3858,7 @@ function pfPoll() local(base,state,i)(
         state==3 ? (
           pfReadPath(#pfPath);
           pfOp==5 ? (strcpy(#pdExcPath,#pfPath);pdExcRequest=4;pfStatus("Loading Strex excitation...");) :
+          pfOp==6 ? pfStatus("Neutral excitation WAV saved") :
           pfOp==4 ? pfStatus("Excitation WAV saved") :
           pfOp==3 ? (strcpy(#pdWav,#pfPath);sliderchange(-1);pfStatus("Source WAV selected");) : (
             pfOp==2 ? (
@@ -4499,7 +4550,8 @@ lane==8 ? (
   ink(0.43,0.65,0.61);dropdownChevron(72+gListenW-14,148);
   ink(0.56,0.63,0.66);label(72+gListenW+8,141,slider60>2 ? "Source diagnostic" : "Resonator playback");
   diagInfo[4*editB]>0 && rcInfo[4*editB] && !busy ? (
-    button(gfx_w-184,137,174,"Save excitation WAV",pfToken && pfOp==4) ? (pfRequest(4);gpress=0;);
+    button(gfx_w-288,137,136,"Save raw WAV",pfToken && pfOp==4) ? (pfRequest(4);gpress=0;);
+    button(gfx_w-148,137,138,pdNeuExportRun ? "Preparing..." : "Save neutral WAV",pfToken && pfOp==6) ? (pfRequest(6);gpress=0;);
   ) : (ink(0.49,0.55,0.57);label(gfx_w-184,141,"Body estimate to export"););
   gPlotTop=165;gPlotH=max(1,gh-28);
   gfFit=fitBank+fitStride*editB;
@@ -4712,8 +4764,16 @@ pdPage==3 ? (
   pdExcSource && pdExcN>1 ? sprintf(#pdExcInfo,"%.2f s  /  %d Hz  /  %s",pdExcN/pdExcSR,pdExcSR,pdExcResult==2 ? "partial" : "snapshot") :
     strcpy(#pdExcInfo,"Procedural string drive");
   label(450,sxY+35,#pdExcInfo);
-  button(650,sxY+31,155,pdExcModel ? "Model: Remodeled" : "Model: Direct",pdExcModel) ? (
-    pdExcModel=!pdExcModel;pdExcRevision+=1;sliderchange(-1);
+  ctrlCaption(#pdExcModelName,"Original|Remodeled|Neutral|MIDI cycle|Hybrid",pdExcModel);
+  sprintf(#pdExcModelText,"Model: %s",#pdExcModelName);
+  button(650,sxY+31,155,#pdExcModelText,pdExcModel>=2) ? (
+    sprintf(#pdExcMenu,"%sOriginal|%sRemodeled|%sNeutral|%sMIDI cycle|%sHybrid",
+      pdExcModel==0 ? "!" : "",pdExcModel==1 ? "!" : "",pdExcModel==2 ? "!" : "",pdExcModel==3 ? "!" : "",pdExcModel==4 ? "!" : "");
+    gfx_x=650;gfx_y=sxY+54+uiOffset;pdExcModelPick=gfx_showmenu(#pdExcMenu);
+    pdExcModelPick>0 && pdExcModelPick<=5 ? (
+      pdExcModel=pdExcModelPick-1;pdExcRevision+=1;sliderchange(-1);
+    );
+    gpress=0;
   );
   button(10,sxY+60,97,"One-shot",pdExcMode==0) ? (pdExcMode=0;sliderchange(-1););
   button(107,sxY+60,97,"Sustain",pdExcMode==1) ? (pdExcMode=1;sliderchange(-1););
@@ -4723,13 +4783,18 @@ pdPage==3 ? (
   strip(451,310,sxY+60,245,"Blend",pdExcUI,0,1);
   strip(452,560,sxY+60,245,"Drive gain",pdExcUI+2,0,4);
   strip(453,10,sxY+89,245,"Rate x",pdExcUI+1,0.25,4);
-  button(260,sxY+89,145,pdExcTrack ? "Pitch-relative" : "Fixed rate",pdExcTrack) ? (pdExcTrack=!pdExcTrack;sliderchange(-1););
+  pdExcModel<2 ? (
+    button(260,sxY+89,145,pdExcTrack ? "Pitch-relative" : "Fixed rate",pdExcTrack) ? (pdExcTrack=!pdExcTrack;sliderchange(-1););
+  ) : (
+    ink(0.60,0.68,0.69);label(260,sxY+94,pdExcModel==2 ? "Pitch neutral" : "MIDI sets pitch");
+  );
   pdExcBlend=pdExcUI[];pdExcRate=pdExcUI[1];pdExcGain=pdExcUI[2];
   ink(0.60,0.68,0.69);
   label(415,sxY+94,pdExcResult==-4 ? "Analyze bank first" :
     pdExcResult==-3 ? "Finish analysis first" : pdExcResult==-2 ? "Excitation is silent" :
     pdExcResult==-1 ? "Could not read WAV" : pdExcModel && pdRemDone<pdRemRows ? "Analyzing excitation..." :
-    pdExcModel && pdRemRows>0 ? "Remodeled: tonal + noise" : "Direct string drive");
+    pdExcModel==2 ? "Broadband neutral texture" : pdExcModel==3 ? "MIDI harmonic cycle" :
+    pdExcModel==4 ? "MIDI cycle + neutral noise" : pdExcModel==1 && pdRemRows>0 ? "Remodeled: tonal + noise" : "Direct string drive");
   button(650,sxY+89,155,"Fit string / body...",pdFitUse) ? pdPage=4;
 ) : pdPage==4 ? (
   button(10,sxY+31,105,"Back to Excite",0) ? pdPage=3;
