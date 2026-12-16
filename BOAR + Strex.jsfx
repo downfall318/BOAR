@@ -64,7 +64,7 @@ slider54:0<-100,100,0.1>CC to crossfade (%)
 slider55:0<-5,5,0.01>CC to Q (octaves)
 slider56:0<-100,100,0.1>Wheel to position (%)
 slider57:0<-100,100,0.1>Wheel to crossfade (%)
-slider58:0<0,1,1{Standard,Super resolution}>Analysis for next import
+slider58:0<0,3,1{Hybrid,Modal,Spectral envelope,Spectral motion}>Analysis for next import
 slider59:0<0,33,1{A,B,A link 1,B link 1,A link 2,B link 2,A link 3,B link 3,A link 4,B link 4,A link 5,B link 5,A link 6,B link 6,A link 7,B link 7,A link 8,B link 8,A link 9,B link 9,A link 10,B link 10,A link 11,B link 11,A link 12,B link 12,A link 13,B link 13,A link 14,B link 14,A link 15,B link 15,A link 16,B link 16}>Drop destination and link
 slider60:0<0,2,1{Live resonators,Listen to map,Live plus map}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
@@ -454,6 +454,11 @@ function db(x)(exp(x*0.11512925465));
 mapA=131072; mapB=1441792; secondary=2752512; delays=4063232; audio=4587520;
 seq=4000; cfg=9000; voices=55000; fftbuf=65536; mag=16000; peaks=30000;
 liveList=8200; curve=6000;
+// Separate measured Q from editable Q offsets. FFT scratch is 64k-aligned.
+aq=9800000; aqWork=9800200; anFFT=9830400; anMag=9896000;
+anPhase=9913000; anPrev=9963000; anSide=10013000;
+anTrack=10064000; anCand=10066000; anCost=10067000; anMatch=10067100;
+anRank=10067200; anRow=10067400; anBroad=10067800; anMask=10068000;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -532,7 +537,7 @@ function defaults() local(i,p)(
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 // Two identical endpoints keep the normal editor usable with no recording.
 function manualBank(side) local(j,ptr,t,h)(
-  clearbank(side);resetTuning(side);
+  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);
   ptr=side ? secondary : active;
   t=side ? secondTune : tuning;
   memset(ptr,0,640);
@@ -548,103 +553,242 @@ function manualBank(side) local(j,ptr,t,h)(
     (source=2;frames=2;aspan=duration=peak=1;);
   status=0;
 );
+// Analysis modes: hybrid, modal, envelope, spectral motion.
 function startanalysis(handle) local(ch,sr,n)(
   targetB=slider2==4 || pendingDrop==2; busy=0; status=-1;
   handle>=0 ? (
     file_riff(handle,ch,sr);
     (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
-      detail=slider58>0;
-      fftN=detail ? 8192 : 4096;
-      window=detail ? min(8192,2*floor(sr*0.0425)) : 4096;
-      hop=floor(sr*0.02);
-      n=min(file_avail(handle),min(waveN ? 2812480 : 3801088,1024*hop*ch));
-      shortened=n<file_avail(handle);
+      anMode=clamp(floor(slider58),0,3);
+      n=min(file_avail(handle),waveN ? 2812480 : 3801088);
+      n=ch*floor(n/ch); shortened=n<file_avail(handle);
       samples=floor(file_mem(handle,audio,n)/ch);
       samples>=64 ? (
-        detail ? hop=max(ceil(samples/4096),ceil(sr*0.002));
+        hop=max(ceil(samples/4096),ceil(sr*0.005));
         channels=ch; rate_in=sr; count=ceil(samples/hop);
         work=active==mapA ? mapB : mapA;
-        memset(work,0,1310720); row=0; highest=0; busy=1; status=0;
+        anSlots=anMode==0 ? 48 : anMode==2 ? 0 : 64;
+        memset(work,0,1310720);memset(anTrack,0,64*24);
+        memset(anPrev,0,3*16385);memset(aqWork,0,64);
+        row=0;highest=0;anStage=0;busy=1;status=0;
       );
     );
     file_close(handle);
   );
 );
-// Hann spectrum, strongest local maxima, greedy one-to-one matching in log Hz.
-function analyze() local(i,j,k,n,x,y,b,a,f,off,p,q,d,best,slot,pred,top,limit)(
-  n=row*hop-window/2; i=0;
-  detail ? memset(fftbuf,0,2*fftN);
-  loop(window,
-    x=0;
-    n>=0 && n<samples ? (
-      b=audio+n*channels; x=b[];
-      channels==2 ? x=(x+b[1])*0.5;
+// Candidates sorted by magnitude. [amplitude, Hz, width-Q, prominence].
+function anInsert(a,f,q,p) local(j,d,e)(
+  a>anCand[63*4] ? (
+    j=63;while(j>0 && a>anCand[(j-1)*4])(
+      d=anCand+j*4;e=d-4;d[]=e[];d[1]=e[1];d[2]=e[2];d[3]=e[3];j-=1;
     );
-    fftbuf[2*i]=x*(0.5-0.5*cos(2*$pi*i/window)); fftbuf[2*i+1]=0;
-    n+=1; i+=1;
+    d=anCand+4*j;d[]=a;d[1]=f;d[2]=q;d[3]=p;
   );
-  fft(fftbuf,fftN); fft_permute(fftbuf,fftN);
-  i=0; loop(fftN/2+1,
-    mag[i]=sqrt(sqr(fftbuf[i*2])+sqr(fftbuf[i*2+1]))/(window*0.25); i+=1;
+);
+// Three fixed-duration bands. Packed complex FFT preserves stereo energy
+// even for anti-phase input; phase follows the locally dominant channel.
+function anSpectrum(band) local(win,nn,i,n,b,x,y,a,c,d,e,lr,li,rr,ri,m,ph,side,
+  pr,pm,ps,lo,hi,bin,off,fl,fr,den,f,fp,delta,q,w,left,right,flooramp,prom,
+  z,k,ba,bb,idx,area,base,fac,noise,ratio)(
+  win=min(32768,max(64,2*floor(rate_in*(band==0 ? 0.085 : band==1 ? 0.0215 : 0.0055))));
+  nn=64;while(nn<win)(nn*=2;);
+  memset(anFFT,0,2*nn);
+  n=row*hop-floor(win/2);i=0;
+  loop(win,
+    x=y=0;
+    n>=0 && n<samples ? (
+      b=audio+n*channels;x=b[];y=channels==2 ? b[1] : 0;
+    );
+    a=0.5-0.5*cos(2*$pi*i/win);
+    anFFT[2*i]=x*a;anFFT[2*i+1]=y*a;n+=1;i+=1;
   );
-  limit=min(fftN/2-1,floor(16000*fftN/rate_in));
-  i=max(1,ceil(35*fftN/rate_in)); memset(peaks,0,128);
-  while(i<=limit)(
-    a=mag[i];
-    a>0.00001 && a>mag[i-1] && a>=mag[i+1] && a>peaks[63] ? (
-      off=0.5*(mag[i-1]-mag[i+1])/(mag[i-1]+mag[i+1]-2*a);
-      detail ? (
-        x=log(max(0.000000000001,mag[i-1])/a);
-        y=log(max(0.000000000001,mag[i+1])/a);
-        x+y < -0.000001 ? off=0.5*(x-y)/(x+y);
+  fft(anFFT,nn);fft_permute(anFFT,nn);
+  pr=anPhase+band*16385;pm=anPrev+band*16385;ps=anSide+band*16385;
+  i=0;loop(nn/2+1,
+    a=anFFT[2*i];b=anFFT[2*i+1];
+    c=anFFT[2*((nn-i)%nn)];d=anFFT[2*((nn-i)%nn)+1];
+    lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
+    x=lr*lr+li*li;y=rr*rr+ri*ri;
+    anMag[i]=sqrt((x+y)/channels)/(win*0.25);i+=1;
+  );
+  bin=rate_in/nn;lo=band==0 ? 25 : band==1 ? 400 : 3000;
+  hi=min(16000,band==0 ? 400 : band==1 ? 3000 : 16000);
+  i=max(1,ceil(lo/bin));k=min(nn/2-1,ceil(hi/bin)-1);
+  while(i<=k)(
+    m=anMag[i];a=anFFT[2*i];b=anFFT[2*i+1];
+    c=anFFT[2*(nn-i)];d=anFFT[2*(nn-i)+1];
+    lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
+    side=channels==2 && rr*rr+ri*ri>lr*lr+li*li;
+    ph=side ? atan2(ri,rr) : atan2(li,lr);
+    // Broadband estimate: suppress isolated Hann main lobes using nearby floor.
+    w=max(2,ceil(2.5*nn/win));
+    flooramp=min(m,max(anMag[max(0,i-w)],anMag[min(nn/2,i+w)]));
+    anMode==0 || anMode==2 ? (
+      idx=clamp(floor(16*log(max(45,i*bin)/45)/log(16000/45)),0,15);
+      base=anBroad+3*idx;
+      base[]+=sqr(anMode==2 ? m : flooramp)*win/nn;
+      base[1]+=1;
+    );
+    anSlots && m>0.000001 && m>anMag[i-1] && m>=anMag[i+1] ? (
+      fl=log(max(0.000000000001,anMag[i-1])/m);
+      fr=log(max(0.000000000001,anMag[i+1])/m);
+      den=fl+fr;off=den < -0.000001 ? clamp(0.5*(fl-fr)/den,-0.5,0.5) : 0;
+      f=(i+off)*bin;
+      row && pm[i]>0.000001 && pm[i]>m*0.15 && ps[i]==side ? (
+        delta=ph-pr[i]-2*$pi*i*hop/nn;
+        delta-=2*$pi*floor(delta/(2*$pi)+0.5);
+        fp=i*bin+delta*rate_in/(2*$pi*hop);
+        fp+=floor((f-fp)*hop/rate_in+0.5)*rate_in/hop;
+        abs(fp-f)<0.45*bin && abs(fp-i*bin)<0.9*bin ? f=0.65*fp+0.35*f;
       );
-      j=63; while(j>0 && a>peaks[j-1])(
-        peaks[j]=peaks[j-1]; peaks[64+j]=peaks[63+j]; j-=1;
-      );
-      peaks[j]=a; peaks[64+j]=(i+off)*rate_in/fftN;
-    ); i+=1;
+      // -3 dB width, corrected approximately for the Hann window's own width.
+      left=i;while(left>1 && anMag[left-1]>m*0.70710678 && i-left<64)(left-=1;);
+      right=i;while(right<nn/2-1 && anMag[right+1]>m*0.70710678 && right-i<64)(right+=1;);
+      fl=left-(anMag[left]-m*0.70710678)/max(0.000000000001,anMag[left]-anMag[left-1]);
+      fr=right+(anMag[right]-m*0.70710678)/max(0.000000000001,anMag[right]-anMag[right+1]);
+      w=(clamp(fr,right,right+1)-clamp(fl,left-1,left))*bin;
+      q=f/sqrt(max(sqr(rate_in/win*0.5),w*w-sqr(1.44*rate_in/win)));
+      prom=m/max(0.000000001,flooramp);
+      (anMode==3 || prom>1.35) ? anInsert(m,f,clamp(q,1,1200),prom);
+    );
+    pr[i]=ph;pm[i]=m;ps[i]=side;i+=1;
   );
-  top=peaks[]; highest=max(highest,top);
-  p=work+320*row; k=0;
-  // Reserve close matches before allocating newly appearing peaks.
-  loop(3,
-    i=0; loop(64,
-      peaks[i]>top*(detail ? 0.001 : 0.01) ? (
-        f=peaks[i+64]; best=k==2 ? 1000000000 : (k ? 0.145 : 0.035); slot=-1; j=0;
-        loop(64,
-          q=p+j*5;
-          !q[1] ? (
-            d=100;
-            k==2 ? d=row ? q[-319] : 0 :
-            row && q[-319]>0 ? (
-              // Prefer extrapolated motion, then fall back to nearest pitch.
-              pred=q[-320];
-              !k && row>1 && q[-639]>0 ? pred*=clamp(pred/q[-640],0.91,1.10);
-              d=abs(log(f/pred))+0.004*min(3,abs(log(peaks[i]/q[-319])));
-            );
-            d<best ? (best=d; slot=q;);
-          ); j+=1;
+);
+// Motion-aware one-to-one assignment, including short missing observations.
+// A track record retains its last two observations and decay statistics.
+function anAssign(j,k) local(t,c,p,gap,prev,old,dt,a,fall,run,z,oldf,olda)(
+  t=anTrack+24*j;c=anCand+4*k;p=work+320*row+5*j;
+  gap=t[] ? row-t[1] : 99999;
+  oldf=t[2];olda=t[3];
+  gap>1 && gap<=4 && abs(log(c[1]/oldf))<0.12 ? (
+    z=1;loop(gap-1,
+      prev=p-320*(gap-z);
+      prev[]=oldf*(c[1]/oldf)^(z/gap);
+      prev[1]=olda*(c[]/olda)^(z/gap);z+=1;
+    );
+  );
+  gap==1 ? (
+    t[4]=clamp(log(c[1]/oldf),-0.12,0.12);
+    fall=log(max(0.000000001,olda)/max(0.000000001,c[]));
+    abs(t[4])<0.025 && fall>0.005 && fall<0.8 ? (
+      t[10]+=fall;t[11]+=1;
+      t[11]>=5 && t[10]>=0.69 && t[11]*hop/rate_in>=0.025 && t[11]>t[13] ? (
+        t[12]=t[10];t[13]=t[11];t[14]=c[1];
+      );
+    ) : (t[10]=0;t[11]=0;);
+  ) : (t[4]=0;t[10]=0;t[11]=0;);
+  t[]=1;t[1]=row;t[2]=c[1];t[3]=c[];
+  t[5]+=1;t[6]+=sqr(c[]);t[7]+=c[]*log(c[2]);t[8]+=c[];
+  t[9]+=min(10,c[3]);p[]=c[1];p[1]=c[];
+  c[]=0;anMatch[j]=1;
+);
+function anTrackRow() local(i,j,k,t,c,d,best,slot,gap,pred,pass,chosen,top,b,idx,p)(
+  memset(anMatch,0,64);top=anCand[];
+  // Competing matches are resolved in ascending cost, with a second pass
+  // for candidates whose preferred track was taken.
+  pass=0;loop(2,
+    i=0;loop(64,
+      c=anCand+4*i;best=0.13;slot=-1;
+      c[]>max(0.000001,top*(anMode==3 ? 0.001 : 0.005)) ? (
+        j=0;loop(anSlots,
+          t=anTrack+24*j;gap=row-t[1];
+          t[] && gap<=4 && !anMatch[j] ? (
+            pred=t[2]*exp(t[4]*min(gap,2));
+            d=abs(log(c[1]/pred))+0.012*abs(log(c[]/max(0.000000001,t[3])))+0.012*(gap-1);
+            d<best ? (best=d;slot=j;);
+          );j+=1;
         );
-        slot>=0 ? (slot[]=f; slot[1]=peaks[i]; peaks[i]=0;);
-      ); i+=1;
-    ); k+=1;
-  );
-  !row ? memset(accum,0,128);centerRow(work+320*row);
-  row+=1;
-  row>=count ? (
-    busy=0;
-    highest>0 ? (
-      publishCenters(centers+64*targetB);
-      targetB ? (
-        resetTuning(1);clearbank(1); bframes=0;
-        memcpy(secondary,work,320*count);
-        bspan=samples/hop; bduration=samples/rate_in; bpeak=highest; bframes=count;
-      ) : (
-        active=work; frames=count; aspan=samples/hop; duration=samples/rate_in;
-        peak=highest; source=1; defaults(); clockpos=0;
       );
-      status=shortened ? 2 : 1;
-    ) : status=-2;
+      anCost[i]=slot>=0 ? best : 1;anRank[i]=slot;i+=1;
+    );
+    loop(64,
+      best=1;chosen=-1;i=0;loop(64,anCost[i]<best ? (best=anCost[i];chosen=i;);i+=1;);
+      chosen>=0 ? (
+        slot=anRank[chosen];!anMatch[slot] ? anAssign(slot,chosen);
+        anCost[chosen]=1;
+      );
+    );pass+=1;
+  );
+  i=0;loop(64,
+    c=anCand+4*i;
+    c[]>max(0.000001,top*(anMode==3 ? 0.001 : 0.005)) ? (
+      slot=-1;j=0;while(j<anSlots && slot<0)(
+        !anTrack[24*j] ? slot=j;j+=1;
+      );
+      // Reuse only after a real gap. Reset motion, never join unrelated tracks.
+      slot<0 ? (
+        best=0;j=0;loop(anSlots,
+          t=anTrack+24*j;gap=row-t[1];
+          gap>4 && gap>best ? (best=gap;slot=j;);j+=1;
+        );
+      );
+      slot>=0 ? anAssign(slot,i);
+    );i+=1;
+  );
+  anMode==0 || anMode==2 ? (
+    i=0;loop(16,
+      b=anBroad+3*i;idx=anMode==0 ? 48+i : i;
+      p=work+320*row+5*idx;
+      b[]>0 ? (
+        p[]=45*(16000/45)^((i+0.5)/16);p[1]=sqrt(b[])*0.5;
+        t=anTrack+24*idx;t[5]+=1;t[6]+=sqr(p[1]);t[8]+=p[1];t[9]+=2;
+      );i+=1;
+    );
+  );
+);
+function anPrepareFinish() local(i,j,t,score,q,total,kept,k,best,slot,energy,broad)(
+  // Rank completed tracks by integrated energy, persistence and prominence.
+  i=0;loop(64,
+    t=anTrack+24*i;broad=(anMode==2 && i<16)||(anMode==0 && i>=48);
+    q=broad ? 2.7 : t[8]>0 ? exp(t[7]/t[8]) : 60;
+    t[13]>0 && anMode!=3 && !broad ? q=clamp($pi*t[14]*t[13]*hop/(rate_in*t[12]),1,1200);
+    anMode==3 ? q=60;
+    aqWork[i]=q;
+    score=t[6]*min(1,t[5]*hop/(rate_in*0.04));
+    !broad && anMode!=3 && t[5]<min(count,3) ? score=0;
+    anCost[i]=score;i+=1;
+  );
+  total=0;i=0;loop(64,total+=anCost[i];i+=1;);
+  kept=0;energy=0;k=0;
+  loop(64,
+    best=0;slot=-1;i=0;loop(64,anCost[i]>best ? (best=anCost[i];slot=i;);i+=1;);
+    slot>=0 && (anMode==3 || kept<4 || energy<total*0.99) ? (
+      anRank[k]=slot;energy+=best;kept+=1;anCost[slot]=0;
+    ) : anRank[k]=-1;
+    k+=1;
+  );
+  i=0;loop(64,j=anRank[i];anMatch[i]=j>=0 ? aqWork[j] : 0;i+=1;);
+  row=0;highest=0;memset(accum,0,128);anStage=1;
+);
+function analyze() local(i,j,p,q,e,src)(
+  anStage==0 ? (
+    memset(anCand,0,256);memset(anBroad,0,48);
+    anSpectrum(0);anSpectrum(1);anSpectrum(2);anTrackRow();
+    row+=1;row>=count ? anPrepareFinish();
+  ) : (
+    // Incremental compaction: preserve slot ordering by importance; compute
+    // a single bank-wide energy reference, never normalize each frame.
+    p=work+320*row;memcpy(anRow,p,320);memset(p,0,320);e=0;i=0;
+    loop(64,j=anRank[i];j>=0 ? (
+      src=anRow+5*j;q=p+5*i;memcpy(q,src,5);e+=sqr(q[1]);
+    );i+=1;);
+    highest=max(highest,sqrt(e));centerRow(p);row+=1;
+    row>=count ? (
+      busy=0;
+      highest>0 ? (
+        publishCenters(centers+64*targetB);
+        memcpy(aq+64*targetB,anMatch,64);
+        targetB ? (
+          resetTuning(1);clearbank(1);bframes=0;
+          memcpy(secondary,work,320*count);
+          bspan=samples/hop;bduration=samples/rate_in;bpeak=highest;bframes=count;
+        ) : (
+          active=work;frames=count;aspan=samples/hop;duration=samples/rate_in;
+          peak=highest;source=1;defaults();clockpos=0;
+        );
+        status=shortened ? 2 : 1;
+      ) : status=-2;
+    );
   );
 );
 
@@ -818,12 +962,12 @@ function runControlAction()(
   slider2==9 ? (killPending=1;mutedAll=1;);
   slider2==10 ? mutedAll=0;
   slider2==7 ? (
-    slider58=1;slider59=2*floor(slider59/2);slider3=0;slider4=0;slider5=1;slider6=0;
+    slider58=0;slider59=2*floor(slider59/2);slider3=0;slider4=0;slider5=1;slider6=0;
     slider7=0;slider8=100;slider15=3;slider16=0;slider24=0;
     slider26=0;slider28=0;slider31=0;clockpos=0;
     sliderchange(-1);
   );
-  slider2==5 ? (busy=0; bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
+  slider2==5 ? (busy=0;memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
   slider2==1 || slider2==4 ? startanalysis(padOpenSource());
   slider2==3 ? (memset(voices,0,6144); panic(););
   slider2!=0 ? (slider2=0; sliderchange(slider2););
@@ -941,6 +1085,8 @@ routingVersion==1 ? (
 routeMidi=!!routeMidi;routeMidiThru=!!routeMidiThru;routeFx=!!routeFx;
 routeFxThru=!!routeFxThru;routeStrex=!!routeStrex;routeStrexBody=!!routeStrexBody;routeBoar=!!routeBoar;
 routeMidiPrev=routeMidi;
+// FFT branch: measured Q is independent of the edit lanes.
+file_mem(0,aq,128);
 @slider
 showControls();
 runControlAction();
@@ -1266,7 +1412,8 @@ step<=0 ? (
     hz>0 ? (
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
-      qq=clamp(slider12*(1+7*pd[15])*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
+      measuredQ=aq[64*bank+(bank ? bi : i)];
+       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60 : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
       fb=clamp(body[1]+c[15],0,0.985);
       qq*=2^(4*c[15]);
       alg==1 ? qq=max(0.65,qq*0.15);
@@ -1314,7 +1461,9 @@ step<=0 ? (
     v[12]=slider17*0.01*(wrap(i*0.618+0.5)*2-1);
     i+=1;
   );
-  scale=slider14==0 ? 1/sqrt(max(0.000001,norm)) : 1/sqrt(slider9);
+  // Imported maps already carry one bank-wide energy normalization.
+   measuredBank=0;i=0;loop(64,measuredBank=max(measuredBank,aq[64*bank+i]);i+=1;);
+   scale=slider14==0 ? (measuredBank>0 ? 1 : 1/sqrt(max(0.000001,norm))) : slider14==1 && measuredBank>0 ? 1 : 1/sqrt(slider9);
   i=64*bank; loop(64,
     v=voices+i*48; v[13]=(v[11]*scale-v[6])/step;
     v[11]>0 || abs(v[6])>0.00000001 || v[26]>0 ? (
@@ -1763,7 +1912,7 @@ function ctrlItem(id,index) local(x,y,w,col,row)(
   id==23 ? ctrlNum(id,x,y,w,"Project anchor (s)",0,3600,0.01,0) :
   id==26 ? ctrlChoice(id,x,y,w,"Project sequence",1,0,"Off|Drawn position") :
   id==27 ? ctrlNum(id,x,y,w,"Sequence length (s)",0.1,300,0.1,16) :
-  id==58 ? ctrlChoice(id,x,y,w,"Analysis for next import",1,0,"Standard|Super resolution") :
+  id==58 ? ctrlChoice(id,x,y,w,"Analysis for next import",3,0,"Hybrid|Modal|Spectral envelope|Spectral motion") :
   id==59 ? ctrlChoice(id,x,y,w,"Drop destination / link",33,0,"A|B|A link 1|B link 1|A link 2|B link 2|A link 3|B link 3|A link 4|B link 4|A link 5|B link 5|A link 6|B link 6|A link 7|B link 7|A link 8|B link 8|A link 9|B link 9|A link 10|B link 10|A link 11|B link 11|A link 12|B link 12|A link 13|B link 13|A link 14|B link 14|A link 15|B link 15|A link 16|B link 16") :
   id==60 ? ctrlChoice(id,x,y,w,"Audition",2,0,"Live resonators|Listen to map|Live plus map") :
   id==61 ? ctrlNum(id,x,y,w,"Low modes below 300 Hz (dB)",-18,18,0.1,0) :
