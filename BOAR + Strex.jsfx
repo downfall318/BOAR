@@ -294,6 +294,14 @@ function pdPreset(n)(
   n==2 ? (pd[1]=0.35;pd[4]=3;pd[5]=0.1;pd[9]=4;pd[10]=2;pd[11]=1;pd[13]=0.85;pd[14]=0.3;pd[16]=5;pd[18]=0.8;pd[19]=0.12;pd[20]=0.76;);
 );
 !pdReady ? (pdPreset(0);pdReady=1;);
+// Independent instrument settings, never overwritten by Pads presets.
+pdClean=9175820;
+function pdCleanDefaults()(
+  pdClean[]=0.8;pdClean[1]=0.06;pdClean[2]=0.18;pdClean[3]=0.20;
+  pdClean[4]=2;pdClean[5]=0;pdClean[6]=0.005;
+);
+!pdCleanReady ? (pdCleanDefaults();pdCleanMode=1;pdCleanReady=1;);
+function pdCleanOn()(pdCleanMode && pdExcSource>0 && pdExcN>1);
 // Dedicated, project-persistent stereo excitation snapshot. 16000000..16524287.
 pdExcBuf=16000000;pdExcCap=262144;
 // 1025 frames * 8 bands * 6 values. All FFT work is separate from BOAR analysis.
@@ -360,7 +368,7 @@ function pdFitPrepare() local(k,p,top,eTop,bTop,w,coh,den,hr,hi,mag,hz)(
       // forward reconstruction and its input. Keep the phase for bridge return.
       hr=p[3]/max(0.000000000001,p[]);hi=p[4]/max(0.000000000001,p[]);
       // Nominal small-signal bridge path: 4 * stereo sum * Pads level.
-      hr*=8*pd[19];hi*=8*pd[19];
+      hr*=8*pdFitLevel;hi*=8*pdFitLevel;
       mag=sqrt(hr*hr+hi*hi);
       mag>1 ? (hr/=mag;hi/=mag;);
       p[3]=hr;p[4]=hi;
@@ -422,7 +430,12 @@ function pdFitStart() local(side,n,i,j,ok,lo,hi)(
       pdFitHop=max(1,floor(pdExcN/64));
       pdFitFrames=min(65,ceil((pdExcN-1)/pdFitHop)+1);pdFitFrame=0;
       memset(pdFitStats,0,6*(pdFitSize/2+1));
-      pdFitSide=side;pdFitRun=1;pdFitStatus=1;
+      pdFitSide=side;pdFitClean=pdCleanOn();
+      pdFitLevel=pdFitClean ? pdClean[3] : pd[19];
+      pdFitBaseT60=pdFitClean ? pdClean[] : 0.4+7*pd[14];
+      pdFitBaseLoss=pdFitClean ? pdClean[1] : 0.24*(1-pd[18]);
+      pdFitBaseBridge=pdFitClean ? pdClean[5] : 0.08*mxCfg[];
+      pdFitRun=1;pdFitStatus=1;
     ) : pdFitStatus=-2;
   );
 );
@@ -436,8 +449,8 @@ function pdFitStep() local(i,j,x,score,stepv)(
     pdFitFrame>=pdFitFrames ? (
       pdFitPrepare();
       pdFitBins<8 || pdFitWeight<0.001 ? (pdFitRun=0;pdFitStatus=-3;) : (
-        pdFitBest[]=0.4+7*pd[14];pdFitBest[1]=0.24*(1-pd[18]);
-        pdFitBest[2]=pdFitBest[3]=0;pdFitBest[4]=pdFitBound(4,0.08*mxCfg[]);
+        pdFitBest[]=pdFitBaseT60;pdFitBest[1]=pdFitBaseLoss;
+        pdFitBest[2]=pdFitBest[3]=0;pdFitBest[4]=pdFitBound(4,pdFitBaseBridge);
         pdFitScore=pdFitCost(pdFitBest);pdFitTrialBefore=sqrt(pdFitRaw)*20/log(10);
         pdFitRawBest=pdFitRaw;
         pdFitIter=pdFitDim=pdFitSign=0;pdFitRun=2;
@@ -898,64 +911,68 @@ function pdEnv(t,a,d,h)(
 function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive,sampleEnv) local(hz,len,i,f,y,x,z,force,blend,drive,fit,ap,delay,decay,col,old)(
   pdTick==0 || !life ? (
     fit=pdFitActive;
-    hz=base*2^((pdBend+0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase)))+fit*pdFitTune/100)/12);
+    hz=base*2^((pdBend+(pdCleanActive ? 0 : 0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase))))+fit*pdFitTune/100)/12);
     len=min(16380,max(5,srate/hz));ap=fit*pdFitDisp;
-    delay=(1-ap)/(1+ap);decay=fit ? pdFitT60 : 0.4+7*pd[14];
+    delay=(1-ap)/(1+ap);decay=fit ? pdFitT60 : pdCleanActive ? pdClean[] : 0.4+7*pd[14];
     q[4]=max(2,len-1-delay*fit);q[5]=exp(-6.907755*len/(srate*decay));
     q[12]=ap;q[13]=fit;
-    q[11]=pd[20]*(0.83+0.17*sin(phase+pdClock*0.71));
+    q[11]=pdCleanActive ? 0 : pd[20]*(0.83+0.17*sin(phase+pdClock*0.71));
     q[6]=2*$pi/len;q[7]=sqrt(1-q[5]*q[5]);
     !life ? q[8]=q[4];
   );
   q[8]+=pdSmooth*(q[4]-q[8]);i=floor(q[8]);f=q[8]-i;
   y=life>i ? buf[(pdWrite-i)&16383]*(1-f) : 0;
   life>i+1 ? y+=buf[(pdWrite-i-1)&16383]*f;
-  col=q[13] ? pdFitLoss : pdLoss;
+  col=q[13] ? pdFitLoss : pdCleanActive ? pdClean[1] : pdLoss;
   z=q[1]+col*(y+q[2]-2*q[1]);q[2]=q[1];q[1]=y;
   q[13] ? (
     // Stable first-order allpass: phase dispersion without adding energy.
     old=z;z=q[12]*old+q[14]-q[12]*q[15];q[14]=old;q[15]=z;
   ) : (q[14]=q[15]=0;);
   q[3]+=q[6];q[3]>2*$pi ? q[3]-=2*$pi;
-  q[9]+=pdColor*((rand(2)-1)-q[9]);
+  q[9]+=(pdCleanActive ? pdCleanColor : pdColor)*((rand(2)-1)-q[9]);
   // A moving harmonic slope gives the sustained drive upper partials.
   force=sin(q[3])/max(0.05,1+q[11]*q[11]-2*q[11]*cos(q[3]));
-  drive=pd[13]*q[7]*q[9]+(1-q[5])*force;
+  drive=pdCleanActive ? 0.45*q[7]*q[9] : pd[13]*q[7]*q[9]+(1-q[5])*force;
   blend=pdExcSource && pdExcN>1 ? pdExcBlend : 0;
   // Use the loop's loss-dependent injection scale, not a parallel sample voice.
   x=q[5]*z+env*drive*(1-blend)+sampleEnv*blend*0.75*pdExcGain*q[7]*sampleDrive;
   // Replace a fraction of the reflected wave, keeping the loop dissipative.
   loss>0 ? x+=feed-loss*q[5]*z;
   buf[pdWrite]=x;
-  q[10]+=pdHP*(x-q[10]);x-q[10];
+  q[10]+=(pdCleanActive ? 1-pdExcHP : pdHP)*(x-q[10]);x-q[10];
 );
-function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss,sampleEnv)(
+function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss,sampleEnv,release,driveRelease,attack,ratio,width)(
   t=p[6];p[6]+=1/srate;
+  release=pdCleanActive ? pdClean[2] : pd[4];
+  driveRelease=pdCleanActive ? min(0.03,release) : pd[8];
+  attack=pdCleanActive ? pdClean[6] : pd[1];
   p[1] ? (
-    p[4]=pdEnv(t,pd[1],pd[2],pd[3]);
-    p[5]=pdEnv(t,pd[5],pd[6],pd[7]);
+    p[4]=pdCleanActive ? min(1,t/attack) : pdEnv(t,pd[1],pd[2],pd[3]);
+    p[5]=pdCleanActive ? p[4] : pdEnv(t,pd[5],pd[6],pd[7]);
   ) : (
-    p[4]=p[9]*max(0,1-t/pd[4])^2;
-    p[5]=p[10]*max(0,1-t/pd[8])^2;
-    t>=pd[4] ? p[]=0;
+    p[4]=p[9]*max(0,1-t/release)^2;
+    p[5]=p[10]*max(0,1-t/driveRelease)^2;
+    t>=release ? p[]=0;
   );
   a=p[4]*p[7];e=p[5];
   feed=loss=0;
   mxReturn>0 && mxBodyLive && !pdFreeze ? (
     loss=mxReturn;feed=loss*mxBody;
   );
-  mxSym>0 && mxCount>1 ? (
+  !pdCleanActive && mxSym>0 && mxCount>1 ? (
     other=(mxSum-0.5*(p[14]+p[15]))/(mxCount-1);
     feed+=mxSym*other/(1+abs(other));loss+=mxSym;
   );
   pdExcVoice(p);
   // The recording already has an attack envelope; do not impose the slow
   // procedural drive ADSR on it. Note release still fades the injected force.
-  sampleEnv=p[1] ? 1 : max(0,1-t/pd[8])^2;
+  sampleEnv=p[1] ? 1 : max(0,1-t/driveRelease)^2;
+  ratio=pdCleanActive ? 1 : pdRatio;width=pdCleanActive ? 1 : pd[12];
   u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss,pdExcL,sampleEnv);
-  v=pdString(p+32,b+16384,p[11]*pdRatio,e,p[13],p[12]+2.1,feed,loss,pdExcR,sampleEnv);
+  v=pdString(p+32,b+16384,p[11]*ratio,e,p[13],p[12]+2.1,feed,loss,pdExcR,sampleEnv);
   p[13]+=1;
-  m=0.5*(u+v);u=m+pd[12]*(u-m);v=m+pd[12]*(v-m);
+  m=0.5*(u+v);u=m+width*(u-m);v=m+width*(v-m);
   p[14]=a*u;p[15]=a*v;mxNext+=a*m;padL+=p[14];padR+=p[15];
 );
 // Four unequal delays, orthogonal feedback and a lossless freeze.
@@ -2933,6 +2950,15 @@ pdFitNote=clamp(floor(pdFitNote+0.5),24,96);
 pdFitT60=pdFitBound(0,pdFitT60);pdFitLoss=pdFitBound(1,pdFitLoss);
 pdFitDisp=pdFitBound(2,pdFitDisp);pdFitTune=pdFitBound(3,pdFitTune);pdFitBridge=pdFitBound(4,pdFitBridge);
 pdFitRun=pdFitRequest=0;pdFitStatus=pdFitValid ? 2 : 0;
+pdReading ? (pdCleanDefaults();pdCleanMode=1;);
+pdCleanVersion=pdReading ? 0 : 1;
+(!pdReading || file_avail(0)>0) ? file_var(0,pdCleanVersion);
+pdCleanVersion==1 ? (file_var(0,pdCleanMode);file_mem(0,pdClean,7););
+pdCleanMode=!!pdCleanMode;
+pdClean[]=clamp(pdClean[],0.05,8);pdClean[1]=clamp(pdClean[1],0,0.24);
+pdClean[2]=clamp(pdClean[2],0.02,8);pdClean[3]=clamp(pdClean[3],0,0.5);
+pdClean[4]=clamp(pdClean[4],1,48);pdClean[5]=clamp(pdClean[5],0,0.08);
+pdClean[6]=clamp(pdClean[6],0.001,0.1);
 pdExcRevision+=1;
 @slider
 showControls();
@@ -2945,6 +2971,7 @@ slider2!=0 ? runControlAction();
 routeMidiPrev && !routeMidi ? (panic();pluckNow=0;);
 routeMidiPrev=routeMidi;
 pdSmooth=1-exp(-300/srate);pdHP=1-exp(-125/srate);pdExcHP=exp(-2*$pi*20/srate);
+pdCleanActive=pdCleanOn();pdCleanColor=1-exp(-2*$pi*6000/srate);
 pdRatio=pd[10]*2^(pd[9]/1200);
 pdColor=1-exp(-2*$pi*(250*40^pd[18])/srate);
 pdLoss=0.24*(1-pd[18]);
@@ -3112,7 +3139,7 @@ function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
 function mxEligible(p)(p[11]>0 && (p[42]==0 || p[42]==4););
 function mxBuild() local(k,key,a,b,p,q,r,angle)(
   mxN=k=0;
-  mxCfg[2]>0 ? loop(min(128,max(0,mxCfg[3])),
+  !pdCleanOn() && mxCfg[2]>0 ? loop(min(128,max(0,mxCfg[3])),
     key=mxCfg[4+2*k];a=floor(key/128);b=key%128;
     a>=0 && a<b && (b<64 || bframes) ? (
       p=mxMap[a];q=mxMap[b];
@@ -3292,7 +3319,7 @@ step<=0 ? (
       skipped=flags[i] || flags[128+i];
     );
     sxTrying && trial==i+1 && bank==previewSide && sxTryMidi && sxTryValid ? (
-      ma[]=440*2^((sxTryNote+pdWheel*pd[17]-69)/12);
+      ma[]=440*2^((sxTryNote+pdWheel*(pdCleanOn() ? pdClean[4] : pd[17])-69)/12);
       sxTrialBase=ma[];ma[1]=1;ma[2]=ma[4]=0;ma[3]=-18; // headroom for exact pitch alignment
       fixed=1;skipped=0;
     );
@@ -3306,7 +3333,7 @@ step<=0 ? (
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
       measuredQ=ma[5]>0 ? ma[5] : aq[64*bank+(bank ? bi : i)];
-       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(fitBank[fitStride*bank] ? 1 : (1+7*pd[15])/2.75) : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
+       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(pdCleanOn() || fitBank[fitStride*bank] ? 1 : (1+7*pd[15])/2.75) : slider12*(pdCleanOn() ? 1 : 1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
       fb=clamp(body[1]+c[15],0,0.985);
       qq*=2^(4*c[15]);
       calMode=measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice);
@@ -3384,12 +3411,14 @@ step-=1; blockoff+=1; elapsed+=1/srate;
 exc=noise*(rand(2.0)-1);
 // Karplus-Strong loop. Fill one period, then dissipate high frequencies.
 mxNext=0;
+pdCleanActive=pdCleanOn();
+pdCleanActive ? pdFreeze=0;
 pdFitActive=pdFitValid && pdFitUse && pdExcSource>0;
-mxReturn+=pdSmooth*((pdFitActive ? pdFitBridge : 0.08*mxCfg[])*routeStrexBody-mxReturn);
-mxSym+=pdSmooth*(0.07*mxCfg[1]-mxSym);
+mxReturn+=pdSmooth*((pdFitActive ? pdFitBridge : pdCleanActive ? pdClean[5] : 0.08*mxCfg[])*routeStrexBody-mxReturn);
+mxSym+=pdSmooth*((pdCleanActive ? 0 : 0.07*mxCfg[1])-mxSym);
 padL=padR=pdCount=pdHeld=pdIdx=0;
 pdExpression+=pdSmooth*(pdTarget-pdExpression);
-pdBend+=pdSmooth*(pdWheel*pd[17]-pdBend);
+pdBend+=pdSmooth*(pdWheel*(pdCleanOn() ? pdClean[4] : pd[17])-pdBend);
 loop(8,
   pdPtr=pv+64*pdIdx;
   pdPtr[] ? (
@@ -3403,8 +3432,9 @@ sx_gate=pdHeld>0;
 pdTick=(pdTick+1)&31;pdWrite=(pdWrite+1)&16383;
 pdClock+=1/srate;
 pdCarryL*=1-pdSmooth;pdCarryR*=1-pdSmooth;padL+=pdCarryL;padR+=pdCarryR;
-padL*=pd[19]*pdExpression;padR*=pd[19]*pdExpression;
-pdSpace(padL,padR);
+pdOutputLevel=pdCleanActive ? pdClean[3] : pd[19];
+padL*=pdOutputLevel*pdExpression;padR*=pdOutputLevel*pdExpression;
+pdCleanActive ? (spaceL=padL;spaceR=padR;) : pdSpace(padL,padR);
 padL=spaceL/sqrt(1+spaceL*spaceL);
 padR=spaceR/sqrt(1+spaceR*spaceR);
 pluck=0;
@@ -3446,7 +3476,7 @@ body[4]>0 ? (
   right/=sqrt(1+body[4]*100*right*right);
 );
 acN && !pdFreeze ? acRotate();
-mxN && !pdFreeze ? mxRotate();
+mxN && !pdFreeze && !pdCleanActive ? mxRotate();
 mxBodyLive=mxTap=0;
 outL=outR=toneSum=0;
 li=0; loop(liveCount,
@@ -3620,7 +3650,7 @@ function pointKey(k) local(n)(
   );
 );
 function pdSeedSlot(map,rows,side,idx) local(ptr,hz)(
-  hz=sxTryValid ? 440*2^((sxTryNote+pdWheel*pd[17]-69)/12) : 440;
+  hz=sxTryValid ? 440*2^((sxTryNote+pdWheel*(pdCleanOn() ? pdClean[4] : pd[17])-69)/12) : 440;
   ptr=map+idx*5;
   loop(rows,ptr[]=hz;ptr[1]=1;ptr+=320;);
   centers[64*side+idx]=hz;
@@ -4089,7 +4119,7 @@ impClick=impRight=meClick=0;
 meOpen ? (meClick=gpress;gpress=gright=gdrag=0;) :
 importOpen ? (impClick=gpress;impRight=gright;gpress=gright=gdrag=0;);
 !gdown ? (
-  gdrag>=800 || (gdrag>=401 && gdrag<=403) || (gdrag>=451 && gdrag<=454) ? sliderchange(-1);
+  gdrag>=800 || (gdrag>=401 && gdrag<=403) || (gdrag>=451 && gdrag<=461) ? sliderchange(-1);
   gdrag=0;pdDrawing ? (pdDrawing=0;sliderchange(-1););
 );
 // Popups own their click; never pass it through to the editor or a slider.
@@ -4746,7 +4776,11 @@ button(70,sxY+2,178,#pdTitle,pdMenu) ? (
 ink(0.43,0.65,0.61);dropdownChevron(233,sxY+13);
 button(248,sxY+2,76,"Load file",pfToken && pfOp==2) ? pfRequest(2);
 button(324,sxY+2,76,"Save file",pfToken && pfOp==1) ? pfRequest(1);
-button(400,sxY+2,110,"Freeze tail",pdFreeze) ? pdFreeze=!pdFreeze;
+pdExcSource>0 ? (
+  button(400,sxY+2,110,pdCleanMode ? "Voice: Clean" : "Voice: Pads",pdCleanMode) ? (
+    pdCleanMode=!pdCleanMode;pdFitRun=0;pdFreeze=0;sliderchange(-1);
+  );
+) : button(400,sxY+2,110,"Freeze tail",pdFreeze) ? pdFreeze=!pdFreeze;
 button(510,sxY+2,55,"Amp",pdPage==0) ? pdPage=0;
 button(565,sxY+2,70,"Strings",pdPage==1) ? pdPage=1;
 button(635,sxY+2,66,"Excite",pdPage==3) ? pdPage=3;
@@ -4825,6 +4859,17 @@ pdPage==3 ? (
   button(10+sxW,sxY+60,sxW,routeStrexBody ? "Strex to BOAR: ON" : "Strex to BOAR: OFF",routeStrexBody) ? (routeStrexBody=!routeStrexBody;sliderchange(-1););
   button(10+2*sxW,sxY+60,sxW,routeBoar ? "BOAR wet: ON" : "BOAR wet: OFF",routeBoar) ? (routeBoar=!routeBoar;sliderchange(-1););
   ink(0.69,0.74,0.76);label(10,sxY+92,"Dry controls FX thru and Strex direct; Wet controls BOAR. Routes save with the project.");
+) : pdCleanOn() ? (
+  ink(0.73,0.79,0.80);label(10,sxY+35,"Clean instrument profile (independent of Pads presets)");
+  button(650,sxY+31,155,"Reset clean voice",0) ? (pdCleanDefaults();sliderchange(-1););
+  strip(455,10,sxY+60,sxW-4,"Attack s",pdClean+6,0.001,0.1);
+  strip(456,10+sxW,sxY+60,sxW-4,"Release s",pdClean+2,0.02,8);
+  strip(457,10+2*sxW,sxY+60,sxW-4,"Level",pdClean+3,0,0.5);
+  strip(458,10+3*sxW,sxY+60,sxW-4,"Bend st",pdClean+4,1,48);
+  strip(459,10,sxY+89,sxW-4,"String T60 s",pdClean,0.05,8);
+  strip(460,10+sxW,sxY+89,sxW-4,"Loop loss",pdClean+1,0,0.24);
+  strip(461,10+2*sxW,sxY+89,sxW-4,"Bridge return",pdClean+5,0,0.08);
+  ink(0.69,0.74,0.76);label(10+3*sxW,sxY+94,pdFitUse ? "Fit overrides T60/loss/bridge" : "No Pads effects");
 ) : pdPage==0 ? (
 strip(131,10+0*sxW,sxY+31,sxW-4,"Amp A s",pd+1,0.01,8);
 strip(132,10+1*sxW,sxY+31,sxW-4,"Amp D s",pd+2,0.01,8);
