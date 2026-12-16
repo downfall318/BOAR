@@ -2915,7 +2915,7 @@ function pfPoll() local(base,state,i)(
               i=0;loop(260,mxCfg[i]=gmem[base+37+i];i+=1;);
             );
             pdSelected=-1;pfBasename(#pdFileName,#pfPath);sliderchange(-1);
-            pfStatus(pfOp==1 ? "Pads file saved" : "Pads file loaded");
+            pfStatus(pfOp==1 ? "Strex file saved" : "Strex file loaded");
           );
         ) : pfStatus(state==4 ? "File dialog canceled" : "File operation failed");
         gmem[base]=0;pfToken=0;
@@ -3756,7 +3756,7 @@ bframes && lane<6 ? (
 // Fixed footer below BOAR's editor.
 sxY=max(380,uiH-156);sxW=(gfx_w-20)/4;
 ink(0.12,0.15,0.18);uiRect(0,sxY,gfx_w,156);
-ink(0.54,0.75,0.68);label(10,sxY+6,"PADS");
+ink(0.54,0.75,0.68);label(10,sxY+6,"STREX");
 padName(pdSelected,#pdLabel);
 sprintf(#pdTitle,"%.19s",#pdLabel);
 button(70,sxY+2,178,#pdTitle,pdMenu) ? (
@@ -3821,7 +3821,7 @@ label(247,sxY+124,mutedAll ? "Muted - RESUME" : previewPair && sxTryMidi ? #sxMe
 ink(0.24,0.30,0.33);uiRect(247,sxY+144,134,4);
 ink(0.46,0.67,0.58);uiRect(247,sxY+144,134*clamp(1+log(max(0.000001,sxPeak))/log(1000),0,1),4);
 button(390,sxY+118,70,"Mix",!browser && !sxListen) ? (browser=solo=previewPair=sxListen=0;);
-button(460,sxY+118,110,"Pads only",!browser && sxListen==1) ? (browser=solo=previewPair=0;sxListen=1;);
+button(460,sxY+118,110,"Strex only",!browser && sxListen==1) ? (browser=solo=previewPair=0;sxListen=1;);
 button(570,sxY+118,110,"Body only",!browser && sxListen==2) ? (browser=solo=previewPair=0;sxListen=2;);
 button(680,sxY+118,130,"Routing",pdPage==2) ? pdPage=pdPage==2 ? 0 : 2;
 hit(348,4,130,23) && !pageOpen && !importOpen && (busy || status<0) ? (
