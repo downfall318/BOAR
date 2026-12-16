@@ -33,7 +33,7 @@ Body estimate works best with an isolated instrument recorded across several pit
 2. In REAPER, open **Options → Show REAPER resource path in explorer/finder**.
 3. Copy the JSFX files into `Effects/BOAR/`, preserving their relative paths.
 4. Copy the Lua scripts into `Scripts/`. Register them through **Actions → Show action list → New action → Load ReaScript**.
-5. Run **BOAR + Strex Files.lua** for WAV browsing and Pads file presets. Refresh the FX browser and insert **JS: BOAR + Strex (FFT)**.
+5. Run **BOAR + Strex Files.lua** for WAV browsing and Strex file presets. Refresh the FX browser and insert **JS: BOAR + Strex (FFT)**.
 
 Requires a recent REAPER version supporting 256 JSFX parameters. WAV drag-and-drop works without the Lua helper. Remove obsolete duplicate installations and reimport older maps.
 
