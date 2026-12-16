@@ -938,7 +938,8 @@ function fitStart() local(i,j,k,p,q,h,f,w,idx,frac,v,c,theta,r,norm,top,maxf,fir
   );
   fitErr=fitEval(fitG,0,1);fitInitErr=fitErr;
   k=0;loop(fitN,fitRef[8+4*k+2]=fitT[4*k+3];k+=1;);
-  fitStep=2/max(1e-8,fitNorm);fitIter=0;anStage=7;
+  fitStep=2/max(1e-8,fitNorm);fitIter=0;
+  fitWeight>0 && fitNorm>0 && top>0 ? anStage=7 : (busy=0;status=-3;);
 );
 function fitFinish() local(i,j,k,p,q,best,slot,ss,ff,dd,w,errDB,rawDB,peak)(
   fitEval(fitG,0,1);errDB=rawDB=peak=0;k=0;
@@ -1066,7 +1067,7 @@ function anPrepareFinish() local(i,j,t,score,q,total,kept,k,best,slot,energy,bro
 // matrix. Unlike a full SVD pencil, this is a bounded rank-two LS estimator.
 function pencilRankTwo() local(n,ch,p,u,v,xr,xi,yr,yi,zr,zi,g11,g22,gr,gi,h1r,h1i,h2r,h2i,
   det,ar,ai,br,bi,dr,di,ds,rr,ri,r1,i1,r2,i2,m1,m2,dt,f1,f2,d1,d2,q1,q2,
-  err,e1,e2,pr,pi,vr,vi,wr,wi,j,t,other,slot,center,tol,fitStart,fitEnd,
+  err,e1,e2,pr,pi,vr,vi,wr,wi,j,t,other,slot,center,tol,fitBegin,fitEnd,
   c1r,c1i,c2r,c2i,power1,power2,nr,ni,lr,li,s1,s2,cr,ci,hr,hi,det2,
   b1r,b1i,b2r,b2i,base,low,high)(
   pencilCount>=12 ? (
