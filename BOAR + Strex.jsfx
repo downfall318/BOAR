@@ -701,7 +701,7 @@ function anAssign(j,k) local(t,c,p,gap,prev,old,dt,a,fall,run,z,oldf,olda)(
       t[10]+=fall;t[11]+=1;
        t[11]>=5 && t[10]>=0.5 ? p[3]=clamp($pi*c[1]*t[11]*hop/(rate_in*t[10]),1,1200);
       t[11]>=5 && t[10]>=0.69 && t[11]*hop/rate_in>=0.025 && t[11]>t[13] ? (
-        t[12]=t[10];t[13]=t[11];t[14]=c[1];
+        t[12]=t[10];t[13]=t[11];t[14]=c[1];t[15]=row;
       );
     ) : (t[10]=0;t[11]=0;);
   ) : (t[4]=0;t[10]=0;t[11]=0;);
@@ -795,7 +795,69 @@ function anPrepareFinish() local(i,j,t,score,q,total,kept,k,best,slot,energy,bro
       diagTempMeta[4*i+2]=t[6];diagTempMeta[4*i+3]=broad ? 0 : t[9]/max(1,t[5]);
     );i+=1;
   );
-  row=0;highest=0;memset(accum,0,128);anStage=1;
+  row=0;highest=0;memset(accum,0,128);pencilSlot=0;pencilReady=0;anStage=5;
+);
+// FFT-seeded rank-one complex pencil. Project the raw recording onto
+// a fixed narrowband carrier, then fit z[k+1] = pole*z[k] jointly in L/R.
+// Only run on stable falling intervals; reject noisy or nonstationary fits.
+// Incremental: one short projection per processing block.
+function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,b,
+  energy,err,mag,decay,hz,q,base,coh,den)(
+  pencilSlot>=64 ? (anStage=1;row=0;) : (
+    j=anRank[pencilSlot];
+    !pencilReady ? (
+      j>=0 && diagTempMeta[4*pencilSlot]==2 ? (
+        t=anTrack+24*j;f=t[14];
+        pencilF=f;pencilStep=max(1,min(hop,floor(rate_in*0.008)));
+        pencilWin=2*floor(clamp(6*rate_in/f,rate_in*0.012,rate_in*0.06)/2);
+        pencilEnd=t[15]*hop;
+        pencilFirst=max(pencilWin/2,pencilEnd-min(t[13]*hop,32*pencilStep));
+        pencilEnd=min(samples-1-pencilWin/2,pencilEnd);
+        pencilAt=pencilFirst;
+        pencilReady=pencilEnd-pencilFirst>=7*pencilStep;
+        pencilCount=0;pencilRe=pencilIm=pencilDen=pencilEnergy=0;
+        pencilOldL=pencilOldLI=pencilOldR=pencilOldRI=0;
+      );
+      !pencilReady ? pencilSlot+=1;
+    ) : (
+      // Centered Hann projection with fixed absolute phase.
+      n=pencilAt-pencilWin/2;i=0;f=pencilF;
+      cr=cos(2*$pi*f*n/rate_in);ci=-sin(2*$pi*f*n/rate_in);
+      cs=cos(2*$pi*f/rate_in);sn=-sin(2*$pi*f/rate_in);
+      lr=li=rr=ri=0;
+      loop(pencilWin,
+        p=audio+n*channels;x=p[];y=channels==2 ? p[1] : x;
+        w=0.5-0.5*cos(2*$pi*i/pencilWin);
+        lr+=x*w*cr;li+=x*w*ci;rr+=y*w*cr;ri+=y*w*ci;
+        a=cr*cs-ci*sn;ci=cr*sn+ci*cs;cr=a;
+        n+=1;i+=1;
+      );
+      pencilCount>0 ? (
+        pencilRe+=lr*pencilOldL+li*pencilOldLI+rr*pencilOldR+ri*pencilOldRI;
+        pencilIm+=li*pencilOldL-lr*pencilOldLI+ri*pencilOldR-rr*pencilOldRI;
+        pencilDen+=sqr(pencilOldL)+sqr(pencilOldLI)+sqr(pencilOldR)+sqr(pencilOldRI);
+        pencilEnergy+=lr*lr+li*li+rr*rr+ri*ri;
+      );
+      pencilOldL=lr;pencilOldLI=li;pencilOldR=rr;pencilOldRI=ri;
+      pencilCount+=1;pencilAt+=pencilStep;
+      pencilAt>pencilEnd ? (
+        den=max(0.000000000001,pencilDen);
+        mag=sqrt(sqr(pencilRe)+sqr(pencilIm))/den;
+        coh=clamp((sqr(pencilRe)+sqr(pencilIm))/max(0.000000000001,den*pencilEnergy),0,1);
+        dt=pencilStep/rate_in;
+        hz=pencilF+atan2(pencilIm,pencilRe)/(2*$pi*dt);
+        decay=-log(max(0.000000001,mag))/dt;
+        q=$pi*hz/max(0.000001,decay);base=anMatch[pencilSlot];
+        pencilCount>=8 && coh>0.98 && mag<0.998 && hz>0 &&
+        abs(log(hz/pencilF))<0.015 && q>=1 && q<=1200 && q/base>0.25 && q/base<4 ? (
+          anMatch[pencilSlot]=q;
+          diagTempMeta[4*pencilSlot]=5;
+          diagTempMeta[4*pencilSlot+3]=coh;
+        );
+        pencilReady=0;pencilSlot+=1;
+      );
+    );
+  );
 );
 // Projection diagnostic: original stereo phase is preserved by a symmetric
 // STFT mask around retained narrow tracks. Broad envelope bands deliberately
@@ -900,6 +962,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind)(
         kind=diagTempMeta[4*i];
         kind==1 && src[4]>0 ? localQ=bq*(clamp(src[4]/bq,0.25,4)^0.5);
         kind==2 && src[3]>0 ? localQ=clamp(src[3],bq*0.25,bq*4);
+        kind==5 && src[3]>0 ? localQ=bq*clamp(src[3]/max(1,aqWork[j]),0.5,2)^0.5;
         // Slew local estimates, retain the measured baseline when uncertain.
         row>0 ? (
           prevQ=qWork[(row-1)*64+i];prevQ>0 ? localQ=prevQ*(localQ/prevQ)^0.25;
@@ -910,7 +973,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind)(
     );
     highest=max(highest,sqrt(e));centerRow(p);row+=1;
     row>=count ? (highest>0 ? diagStart() : (busy=0;status=-2;););
-  ) : anStage==2 ? diagProject() :
+  ) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
       anStage==3 ? diagFinalize() : publishAnalysis();
 );
 
@@ -2231,7 +2294,7 @@ gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 !editB && source==3 ? strcpy(#info,"A empty - drop WAV or open Tuning");
-busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 ? "Ranking" : "Diagnostic",anStage<=1 ? row : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 ? count : diagLen);
+busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 ? "Ranking" : anStage==5 ? "Pole fitting" : "Diagnostic",anStage<=1 ? row : anStage==5 ? pencilSlot : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 ? count : anStage==5 ? 64 : diagLen);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No confident resonances - previous map retained");
@@ -2606,6 +2669,13 @@ lane==8 ? (
   button(245,279,120,"Reset bank",0) ? factoryBody();
   label(375,284,"MIDI string requires MIDI control On");
 ) : lane==3 ? (
+  // Direct monitor controls are visible even with the upper panel collapsed.
+  gDiagW=min(150,(gwidth-12)/4);
+  button(10,137,gDiagW,"Live resonators",slider60==0) ? (ctrlSet(60,0);gpress=0;);
+  button(10+gDiagW+4,137,gDiagW,"Source WAV",slider60==3) ? (ctrlSet(60,3);gpress=0;);
+  button(10+2*(gDiagW+4),137,gDiagW,"Captured spectrum",slider60==4) ? (ctrlSet(60,4);gpress=0;);
+  button(10+3*(gDiagW+4),137,gDiagW,"Residual",slider60==5) ? (ctrlSet(60,5);gpress=0;);
+  gPlotTop=165;gPlotH=max(1,gh-28);
   // Log-frequency overview. Click a track to select it.
   gd=14; gj=0;
   loop(64,
@@ -2615,7 +2685,7 @@ lane==8 ? (
       gp=gmap+gi*320+gj*5;
       gx=10+gi*gwidth/max(1,gcount-1);
       gp[]>0 && !flags[editB*192+gj] ? (
-        gy=137+gh*clamp(1-log(gp[]/30)/log(600),0,1);
+        gy=gPlotTop+gPlotH*clamp(1-log(gp[]/30)/log(600),0,1);
         gvalid ? uiLine(goldx,goldy,gx,gy,1);
         gpress && abs(mouse_x-gx)<max(3,gwidth/gcount) && abs(uiMouseY-gy)<gd ? (
           gd=abs(uiMouseY-gy);
@@ -2628,20 +2698,20 @@ lane==8 ? (
       gi+=1;
     ); gj+=1;
   );
-  ink(0.76,0.61,0.43);gx=10+gpos*gwidth;uiLine(gx,137,gx,137+gh,1);
+  ink(0.76,0.61,0.43);gx=10+gpos*gwidth;uiLine(gx,gPlotTop,gx,gPlotTop+gPlotH,1);
   gmeta=anMeta+256*editB+4*gtrack;
   gbaseQ=aq[64*editB+gtrack];gmeasQ=qMap[262144*editB+64*clamp(floor(gpos*(gcount-1)),0,gcount-1)+gtrack];
   gbaseQ>0 ? (
     sprintf(#analysisInfo,"%s%02d  %.1f Hz  Q %.1f / %.1f  T60 %.0f ms  %s  coverage %.0f%%",
       editB ? "B" : "A",gtrack+1,centers[64*editB+gtrack],gbaseQ,gmeasQ,
       1000*6.907755*gmeasQ/($pi*max(1,centers[64*editB+gtrack])),
-      gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
+      gmeta[]==5 ? "Pole fit" : gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
     
   ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
   diagInfo[4*editB]>0 ? (
-    sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Controls: Audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
+    sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Map audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
     label(10,gh+161,#diagText);
-  ) : label(10,gh+161,"Re-import WAV to audition source, captured spectrum and residual.");
+  ) : label(10,gh+161,"Re-import WAV to enable the audition buttons above.");
 ) : (
 gseq=lane>=4; gcurve=lane==5 ? curve : seq; gn=gseq ? 257 : gcount; glimit=lane==2 ? 4 : 24;
 gpress && hit(10,137,gwidth,gh) && !busy && !pendingDrop && !manualRequest ? (
