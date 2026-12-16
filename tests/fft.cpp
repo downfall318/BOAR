@@ -1,0 +1,48 @@
+// Integration regression: run fft_fixture.py first. Requires compiled ysfx.
+#include <ysfx.h>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <filesystem>
+#include <string>
+int main(){
+  const char* tmp="boar-fft-test.jsfx";
+  std::ifstream src("BOAR + Strex.jsfx");assert(src);
+  std::string code((std::istreambuf_iterator<char>(src)),{});
+  const auto pos=code.find("@block\n");assert(pos!=std::string::npos);
+  const auto wav=std::filesystem::absolute("Data/BOAR/fft-modal.wav").generic_string();
+  assert(wav.find('"')==std::string::npos);
+  code.insert(pos+7,
+    "testDrop ? (strcpy(#droppedPath,\""+wav+"\");pendingDrop=testDrop;testDrop=0;);\n"
+    "testProbe ? (testProbe=0;testA=testB=testQA=testQB=testEnergy=testTail=0;"
+    "testI=0;loop(64,testF=centers[testI];"
+    "abs(testF-150)<8 ? (testA=testF;testQA=aq[testI];);"
+    "abs(testF-700)<15 ? (testB=testF;testQB=aq[testI];);"
+    "testEnergy+=sqr(active[320*30+5*testI+1]/peak);"
+    "testTail+=sqr(active[320*150+5*testI+1]/peak);testI+=1;););\n");
+  std::ofstream(tmp)<<code;
+  auto c=ysfx_config_new();ysfx_register_builtin_audio_formats(c);ysfx_set_data_root(c,"./Data/");
+  auto make=[&](){auto f=ysfx_new(c);assert(ysfx_load_file(f,tmp,0)&&ysfx_compile(f,0));ysfx_set_sample_rate(f,48000);ysfx_init(f);return f;};
+  auto f=make();
+  auto var=[&](const char* n)->double&{auto p=ysfx_find_var(f,n);assert(p);return *p;};
+  auto set=[&](int id,double v){ysfx_slider_set_value(f,id-1,v);};
+  auto block=[&](){float x[256]={},y[256]={};float* io[]={x,y};ysfx_process_float(f,io,io,2,2,256);for(int i=0;i<256;i++)assert(std::isfinite(x[i])&&std::isfinite(y[i]));};
+  auto analyze=[&](int mode,int bank){set(58,mode);var("testDrop")=bank;block();for(int i=0;i<2000&&var("busy");i++)block();assert(!var("busy")&&var("status")==1);};
+  auto check=[&](){var("testProbe")=1;block();assert(var("frames")==200);
+    printf("f %.2f / %.2f; Q %.2f / %.2f; energy %.5g -> %.5g\n",var("testA"),var("testB"),var("testQA"),var("testQB"),var("testEnergy"),var("testTail"));
+    assert(var("testA")>0&&var("testB")>0); // anti-phase stereo must survive
+    assert(var("testQA")>30&&var("testQA")<100); // pi*150/8 = 58.9
+    assert(var("testQB")>65&&var("testQB")<210); // pi*700/18 = 122.2
+    assert(var("testEnergy")>0.0001&&var("testTail")<var("testEnergy")*.01);
+  };
+  analyze(1,1);check();
+  analyze(2,2);assert(var("bframes")==200);check();
+  auto state=ysfx_save_state(f);assert(state);ysfx_free(f);f=make();
+  assert(ysfx_load_state(f,state));block();check();assert(var("bframes")==200);
+  ysfx_state_free(state);
+  analyze(0,1);assert(var("frames")==200);
+  analyze(3,1);assert(var("frames")==200);
+  ysfx_free(f);ysfx_config_free(c);std::remove(tmp);puts("PASS");
+}
