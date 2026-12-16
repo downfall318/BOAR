@@ -16,6 +16,7 @@ int main(){
   const auto wav=std::filesystem::absolute("Data/BOAR/fft-modal.wav").generic_string();
   assert(wav.find('"')==std::string::npos);
   code.insert(pos+7,
+    "testPadPreset ? (pdPreset(2);testPadPreset=0;);\n"
     "testDrop ? (strcpy(#droppedPath,\""+wav+"\");pendingDrop=testDrop;testDrop=0;);\n"
     "testExcFile ? (testExcFile=0;strcpy(#pdExcPath,\""+wav+"\");pdExcRequest=4;);\n"
     "testNeutralExport ? (testNeutralExport=0;pdNeuExportSide=0;pdNeuExportN=diagInfo[];pdNeuExportSR=diagInfo[1];pdNeuExportHop=max(256,ceil(pdNeuExportSR*0.01));pdNeuExportSize=2048;pdNeuExportRows=ceil((pdNeuExportN-1)/pdNeuExportHop)+1;pdNeuExportDone=0;pdNeuExportAt=0;pdNeuExportToken=123;gmem[65538]=123;gmem[65536]=-1;pdNeuExportRun=1;);\n"
@@ -131,6 +132,30 @@ int main(){
   assert(var("pdExcModel")==1&&var("pdExcN")==48000);
   for(int i=0;i<1000&&var("pdRemDone")<var("pdRemRows");i++)block();
   assert(var("pdRemDone")==var("pdRemRows")&&std::abs(feature(5,1,4)-150)<20);
+  // Captured excitation defaults to the independent clean voice. Pads
+  // preset values and their matrix must not change clean playback parameters.
+  assert(var("pdCleanMode")==1&&var("pdCleanActive")==1);
+  double cleanLevel=var("pdOutputLevel");
+  var("pdExcModel")=0;var("pdExcBlend")=1;var("pdFitUse")=0;
+  var("routeStrexBody")=0;var("routeBoar")=0;var("routeStrex")=1;
+  auto directPower=[&](){
+    midi(176,120,0);block();midi(144,60,100);
+    double energy=0;
+    for(int i=0;i<20;i++){
+      float x[256]={},y[256]={};float* io[]={x,y};
+      ysfx_process_float(f,io,io,2,2,256);
+      for(float a:x){assert(std::isfinite(a));energy+=a*a;}
+    }
+    return energy;
+  };
+  const double e1=directPower();assert(e1>0);
+  var("testPadPreset")=1;block();
+  const double e2=directPower();assert(std::abs(e1-e2)<std::max(1e-9,e1*.001));
+  assert(var("pdOutputLevel")==cleanLevel);
+  midi(176,120,0);block();
+  var("pdCleanMode")=0;block();assert(!var("pdCleanActive"));
+  var("pdCleanMode")=1;block();assert(var("pdCleanActive"));
+  var("pdExcModel")=1;
   // Neutral broadband and MIDI-cycle modes keep envelope time independent
   // of pitch. The latter regenerates a fundamental from the played note.
   auto read=[&](int addr){double x=0;ysfx_read_vmem(f,addr,&x,1);return x;};
