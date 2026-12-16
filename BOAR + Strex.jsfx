@@ -1,9 +1,8 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.6.0 FFT excitation-resonance reconstruction | MIT | downfall318/BOAR
+// v3.7.0 FFT resonator modeling | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
-import shared/excitation.jsfx-inc
 
 tags: filter spectral modulation
 slider1:/BOAR:none:Source WAV
@@ -65,8 +64,8 @@ slider55:0<-5,5,0.01>CC to Q (octaves)
 slider56:0<-100,100,0.1>Wheel to position (%)
 slider57:0<-100,100,0.1>Wheel to crossfade (%)
 slider58:0<0,4,1{Hybrid,Modal,Spectral envelope,Spectral motion,Body estimate}>Analysis for next import
-slider59:0<0,33,1{A,B,A link 1,B link 1,A link 2,B link 2,A link 3,B link 3,A link 4,B link 4,A link 5,B link 5,A link 6,B link 6,A link 7,B link 7,A link 8,B link 8,A link 9,B link 9,A link 10,B link 10,A link 11,B link 11,A link 12,B link 12,A link 13,B link 13,A link 14,B link 14,A link 15,B link 15,A link 16,B link 16}>Drop destination and link
-slider60:0<0,6,1{Live resonators,Listen to map,Live plus map,Source WAV,Excitation or captured spectrum,Reconstruction or residual,Reconstruction error}>Audition
+slider59:0<0,1,1{A,B}>Drop destination
+slider60:0<0,3,1{Live resonators,Listen to map,Live plus map,Source WAV}>Audition
 slider61:0<-18,18,0.1>Low modes below 300 Hz (dB)
 slider62:-30<-60,-12,0.5>Map tone level (dB)
 // Keep legacy envelope numbering intact.
@@ -294,578 +293,9 @@ function pdPreset(n)(
   n==2 ? (pd[1]=0.35;pd[4]=3;pd[5]=0.1;pd[9]=4;pd[10]=2;pd[11]=1;pd[13]=0.85;pd[14]=0.3;pd[16]=5;pd[18]=0.8;pd[19]=0.12;pd[20]=0.76;);
 );
 !pdReady ? (pdPreset(0);pdReady=1;);
-// Independent instrument settings, never overwritten by Pads presets.
-pdClean=9175820;
-function pdCleanDefaults()(
-  pdClean[]=0.8;pdClean[1]=0.06;pdClean[2]=0.18;pdClean[3]=0.20;
-  pdClean[4]=2;pdClean[5]=0;pdClean[6]=0.005;
-);
-!pdCleanReady ? (pdCleanDefaults();pdCleanMode=1;pdCleanReady=1;);
-function pdCleanOn()(pdCleanMode && pdExcSource>0 && pdExcN>1);
-// Dedicated, project-persistent stereo excitation snapshot. 16000000..16524287.
-pdExcBuf=16000000;pdExcCap=262144;
-// 1025 frames * 8 bands * 6 values. All FFT work is separate from BOAR analysis.
-// [noise RMS L/R, tone amplitude L/R, tone Hz, right phase offset]
-pdRemMap=16525000;pdRemState=16575000;pdRemFFT=16580608;
-pdRemPowL=16600000;pdRemPowR=16604100;pdRemStride=96;pdRemRow=48;
-// Neutral band map (full/residual stereo RMS), six-harmonic cycle map,
-// and independent export map. All are beyond the joint-fit FFT scratch.
-pdNeuMap=16696000;pdCycMap=16728800;pdNeuExportMap=16753400;
-pdNeuExportSt=16770000;pdNeuTmp=16770100;pdCycPeaks=16770200;
-pdNeuRow=32;pdCycRow=24;pdNeuExportRow=16;
-pdNeuExportRun=0;
-// Joint fit: separate spectral accumulator and three complex FFTs (one
-// 64k-aligned block). No live resonator/voice state is touched.
-pdFitStats=16610000;pdFitFFT=16646144;pdFitParams=16636000;pdFitBest=16636016;
-!pdFitReady ? (
-  pdFitReady=1;pdFitValid=pdFitUse=pdFitRun=pdFitRequest=0;
-  pdFitNote=60;pdFitAuto=1;pdFitT60=2;pdFitLoss=0.096;pdFitDisp=pdFitTune=pdFitBridge=0;
-);
-function pdFitInvalidate()(
-  pdFitValid=pdFitUse=pdFitRun=0;pdFitStatus=0;pdFitF0=pdFitBefore=pdFitAfter=0;
-);
-function pdFitUnpack(ptr,n,k) local(j,a,b,c,d)(
-  j=(n-k)%n;a=ptr[2*k];b=ptr[2*k+1];c=ptr[2*j];d=ptr[2*j+1];
-  pfLr=(a+c)*0.5;pfLi=(b-d)*0.5;pfRr=(b+d)*0.5;pfRi=(c-a)*0.5;
-);
-function pdFitCollect() local(n,i,j,k,w,p,q,r,eL,eLi,eR,eRi,ep,sp,bp,cr,ci,d)(
-  n=pdFitSize;p=pdFitFFT;q=p+2*n;r=q+2*n;
-  i=0;loop(n,
-    j=pdFitFrame*pdFitHop+i-floor(n/2);w=0.5-0.5*cos(2*$pi*i/n);
-    j>=0 && j<pdExcN ? (
-      p[2*i]=w*pdExcBuf[2*j];p[2*i+1]=w*pdExcBuf[2*j+1];
-      q[2*i]=w*pdFitSrc[2*j];q[2*i+1]=w*pdFitSrc[2*j+1];
-      r[2*i]=w*pdFitBody[2*j];r[2*i+1]=w*pdFitBody[2*j+1];
-    ) : (
-      p[2*i]=p[2*i+1]=q[2*i]=q[2*i+1]=r[2*i]=r[2*i+1]=0;
-    );i+=1;
-  );
-  fft(p,n);fft_permute(p,n);fft(q,n);fft_permute(q,n);fft(r,n);fft_permute(r,n);
-  k=1;loop(n/2-1,
-    pdFitUnpack(p,n,k);eL=pfLr;eLi=pfLi;eR=pfRr;eRi=pfRi;
-    ep=eL*eL+eLi*eLi+eR*eR+eRi*eRi;
-    pdFitUnpack(q,n,k);sp=sqr(pfLr)+sqr(pfLi)+sqr(pfRr)+sqr(pfRi);
-    pdFitUnpack(r,n,k);bp=sqr(pfLr)+sqr(pfLi)+sqr(pfRr)+sqr(pfRi);
-    cr=pfLr*eL+pfLi*eLi+pfRr*eR+pfRi*eRi;
-    ci=pfLi*eL-pfLr*eLi+pfRi*eR-pfRr*eRi;
-    d=pdFitStats+6*k;d[]+=ep;d[1]+=sp;d[2]+=bp;d[3]+=cr;d[4]+=ci;k+=1;
-  );
-  pdFitFrame+=1;
-);
-function pdFitPrepare() local(k,p,top,eTop,bTop,w,coh,den,hr,hi,mag,hz)(
-  top=eTop=bTop=0;k=1;loop(pdFitSize/2-1,
-    p=pdFitStats+6*k;top=max(top,p[1]);eTop=max(eTop,p[]);bTop=max(bTop,p[2]);k+=1;
-  );
-  pdFitWeight=pdFitBins=0;k=1;
-  loop(pdFitSize/2-1,
-    p=pdFitStats+6*k;hz=k*pdExcSR/pdFitSize;
-    w=0;den=max(0.000000000001,p[]*p[2]);
-    coh=min(1,(sqr(p[3])+sqr(p[4]))/den);
-    hz>=50 && hz<=min(12000,0.44*pdExcSR) && p[1]>top*0.0001 &&
-      p[]>eTop*0.000001 && p[2]>bTop*0.000001 && coh>0.1 ? (
-      w=sqrt(p[1]/max(0.000000000001,top))*coh;
-      // Hbody is the measured cross-spectrum of the existing independent
-      // forward reconstruction and its input. Keep the phase for bridge return.
-      hr=p[3]/max(0.000000000001,p[]);hi=p[4]/max(0.000000000001,p[]);
-      // Nominal small-signal bridge path: 4 * stereo sum * Pads level.
-      hr*=8*pdFitLevel;hi*=8*pdFitLevel;
-      mag=sqrt(hr*hr+hi*hi);
-      mag>1 ? (hr/=mag;hi/=mag;);
-      p[3]=hr;p[4]=hi;
-      // Desired correction in log amplitude (source vs reconstructed body).
-      p[2]=0.5*log(max(0.000000000001,p[1])/max(0.000000000001,p[2]));
-      pdFitWeight+=w;pdFitBins+=1;
-    );
-    p[5]=w;k+=1;
-  );
-);
-function pdFitCost(par) local(k,p,w,omega,delay,g,c,a,ar,ai,den,dr,di,fr,fi,lr,li,
-    br,bi,tr,ti,err,sum,sq,mean,prior,f0,cc,ss)(
-  // Match the exact symmetric 3-tap loss and first-order allpass in
-  // pdString at a reference pitch. Fractional delay is approximated here
-  // by its continuous phase; live delay interpolation is not modeled.
-  f0=pdFitTrialF0*2^(par[3]/1200);a=par[2];c=par[4];
-  delay=max(5,pdExcSR/f0)-(1-a)/(1+a);
-  g=exp(-6.907755/(max(0.05,par[])*f0));sum=sq=0;k=1;
-  loop(pdFitSize/2-1,
-    p=pdFitStats+6*k;w=p[5];
-    w>0 ? (
-      omega=2*$pi*k/pdFitSize;cc=cos(omega);ss=sin(omega);
-      den=1+2*a*cc+a*a;
-      ar=(2*a+(1+a*a)*cc)/den;ai=-(1-a*a)*ss/den;
-      fr=1-2*par[1]*(1-cc);
-      dr=cos(omega*delay);di=-sin(omega*delay);
-      lr=fr*(dr*ar-di*ai);li=fr*(dr*ai+di*ar);
-      // Bridge is delayed by one sample, and replaces a fraction of loop loss.
-      br=p[3]*cc+p[4]*ss;bi=p[4]*cc-p[3]*ss;
-      tr=1-(1-c)*g*lr-c*br;ti=-(1-c)*g*li-c*bi;
-      err=-0.5*log(max(0.000001,tr*tr+ti*ti))-p[2];
-      sum+=w*err;sq+=w*err*err;
-    );k+=1;
-  );
-  mean=sum/max(0.000000001,pdFitWeight);
-  // Free overall level: optimize spectral shape, not absolute loudness.
-  pdFitRaw=max(0,sq/max(0.000000001,pdFitWeight)-mean*mean);
-  // Weak prior against a large, poorly identified bridge return or detune.
-  prior=0.002*sqr(c/0.08)+0.001*sqr(par[3]/40)+0.001*sqr(a/0.7);
-  pdFitRaw+prior;
-);
-function pdFitStart() local(side,n,i,j,ok,lo,hi)(
-  pdFitRequest=0;pdFitRun=0;pdFitStatus=-1;
-  side=pdExcKind-1;
-  !busy && pdExcSource>0 && side>=0 && side<2 && pdExcN>128 &&
-    diagInfo[4*side]==pdExcN && diagInfo[4*side+1]==pdExcSR && rcInfo[4*side] ? (
-    pdFitSrc=diagStore+4*diagCap*side;pdFitBody=rcStore+rcStride*side;
-    ok=1;i=0;loop(64,
-      j=floor(i*(pdExcN-1)/63);
-      abs(pdExcBuf[2*j]-pdFitSrc[2*diagCap+2*j])>0.00000001 ||
-      abs(pdExcBuf[2*j+1]-pdFitSrc[2*diagCap+2*j+1])>0.00000001 ? ok=0;
-      i+=1;
-    );
-    ok ? (
-      lo=beBank[8*side+3];hi=beBank[8*side+4];
-      pdFitTrialF0=pdFitAuto && lo>0 && hi>=lo && hi/lo<1.15 && !beBank[8*side+6] ?
-        sqrt(lo*hi) : 440*2^((pdFitNote-69)/12);
-      pdFitSize=pdExcSR<=48000 ? 4096 : 8192;
-      pdFitHop=max(1,floor(pdExcN/64));
-      pdFitFrames=min(65,ceil((pdExcN-1)/pdFitHop)+1);pdFitFrame=0;
-      memset(pdFitStats,0,6*(pdFitSize/2+1));
-      pdFitSide=side;pdFitClean=pdCleanOn();
-      pdFitLevel=pdFitClean ? pdClean[3] : pd[19];
-      pdFitBaseT60=pdFitClean ? pdClean[] : 0.4+7*pd[14];
-      pdFitBaseLoss=pdFitClean ? pdClean[1] : 0.24*(1-pd[18]);
-      pdFitBaseBridge=pdFitClean ? pdClean[5] : 0.08*mxCfg[];
-      pdFitRun=1;pdFitStatus=1;
-    ) : pdFitStatus=-2;
-  );
-);
-function pdFitBound(i,x)(
-  i==0 ? min(8,max(0.05,x)) : i==1 ? min(0.24,max(0,x)) :
-  i==2 ? min(0.7,max(0,x)) : i==3 ? min(40,max(-40,x)) : min(0.08,max(0,x));
-);
-function pdFitStep() local(i,j,x,score,stepv)(
-  pdFitRun==1 ? (
-    loop(min(2,pdFitFrames-pdFitFrame),pdFitCollect(););
-    pdFitFrame>=pdFitFrames ? (
-      pdFitPrepare();
-      pdFitBins<8 || pdFitWeight<0.001 ? (pdFitRun=0;pdFitStatus=-3;) : (
-        pdFitBest[]=pdFitBaseT60;pdFitBest[1]=pdFitBaseLoss;
-        pdFitBest[2]=pdFitBest[3]=0;pdFitBest[4]=pdFitBound(4,pdFitBaseBridge);
-        pdFitScore=pdFitCost(pdFitBest);pdFitTrialBefore=sqrt(pdFitRaw)*20/log(10);
-        pdFitRawBest=pdFitRaw;
-        pdFitIter=pdFitDim=pdFitSign=0;pdFitRun=2;
-      );
-    );
-  ) : pdFitRun==2 ? (
-    // Coordinate search with shrinking steps; one trial per audio block.
-    i=pdFitDim;memcpy(pdFitParams,pdFitBest,5);
-    stepv=(i==0 ? 3 : i==1 ? 0.12 : i==2 ? 0.35 : i==3 ? 20 : 0.04)*0.5^pdFitIter;
-    x=pdFitBound(i,pdFitBest[i]+(pdFitSign ? -stepv : stepv));
-    pdFitParams[i]=x;score=pdFitCost(pdFitParams);
-    score<pdFitScore ? (
-      memcpy(pdFitBest,pdFitParams,5);pdFitScore=score;pdFitRawBest=pdFitRaw;
-    );
-    pdFitSign+=1;pdFitSign>=2 ? (pdFitSign=0;pdFitDim+=1;);
-    pdFitDim>=5 ? (pdFitDim=0;pdFitIter+=1;);
-    pdFitIter>=6 ? (
-      pdFitTrialAfter=sqrt(pdFitRawBest)*20/log(10);pdFitRun=0;
-      pdFitTrialAfter<pdFitTrialBefore-0.05 ? (
-        pdFitBefore=pdFitTrialBefore;pdFitAfter=pdFitTrialAfter;pdFitF0=pdFitTrialF0;
-        pdFitT60=pdFitBest[];pdFitLoss=pdFitBest[1];pdFitDisp=pdFitBest[2];
-        pdFitTune=pdFitBest[3];pdFitBridge=pdFitBest[4];
-        pdFitValid=1;pdFitUse=1;pdFitVoice=pdFitClean;pdFitStatus=2;sliderchange(-1);
-      ) : pdFitStatus=-4;
-    );
-  );
-);
-function pdRemBand(hz)(
-  hz<125 ? 0 : hz<250 ? 1 : hz<500 ? 2 : hz<1000 ? 3 :
-  hz<2000 ? 4 : hz<4000 ? 5 : hz<8000 ? 6 : 7;
-);
-function pdRemReset()(
-  pdRemRows=pdRemDone=0;
-  pdExcN>1 ? (
-    pdRemHop=max(256,ceil(pdExcSR*0.01));
-    pdRemRows=ceil((pdExcN-1)/pdRemHop)+1;
-    pdRemSize=pdExcSR<=48000 ? 2048 : pdExcSR<=96000 ? 4096 : 8192;
-    pdRemDone=0;
-  );
-);
-function pdRemGain() local(i,e,pk)(
-  e=0;pk=max(0.000000001,pdExcPeak);i=0;
-  loop(2*pdExcN,e+=sqr(pdExcBuf[i]/pk);i+=1;);
-  pdExcRMS=sqrt(e/max(1,2*pdExcN));
-  // Keep at least the old peak scaling; recover quiet/sparse excitation
-  // without unbounded gain. Final drive still has a hard safety ceiling.
-  pdExcScale=max(1,min(3,0.25/max(0.000001,pdExcRMS)))/pk;
-);
-// Estimate a local harmonic lattice from resolved spectral peaks. The
-// stored template has amplitudes and relative phases, never original F0.
-// A single resolved fundamental is valid; ambiguous/unpitched frames fade out.
-function pdCycAnalyze(row,n,sr) local(k,j,i,h,p,q,bin,pl,pr,total,top,pk,left,right,off,den,f,
-  cand,score,best,bestF,hit,first,dist,tol,near,nearP,energy,baseL,baseR,a,b,c,d,lr,li,rr,ri,
-  rootL,rootR,rootH,phaseL,phaseR,used,last,rad,lower,upper,match,refP,idx)(
-  bin=sr/n;total=top=0;k=1;
-  loop(n/2-1,pk=pdRemPowL[k]+pdRemPowR[k];total+=pk;top=max(top,pk);k+=1;);
-  p=pdCycMap+row*pdCycRow;memset(p,0,pdCycRow);
-  memset(pdCycPeaks,0,12*3);
-  // Keep the strongest 12 local peaks. Their frequencies are interpolated.
-  k=2;loop(max(0,n/2-3),
-    pk=pdRemPowL[k]+pdRemPowR[k];left=pdRemPowL[k-1]+pdRemPowR[k-1];
-    right=pdRemPowL[k+1]+pdRemPowR[k+1];
-    pk>top*0.008 && pk>=left && pk>right && k*bin>=40 && k*bin<min(10000,0.46*sr) ? (
-      den=left-2*pk+right;off=abs(den)>0.000000000001 ? max(-0.5,min(0.5,0.5*(left-right)/den)) : 0;
-      f=(k+off)*bin;
-      i=0;while(i<12 && pdCycPeaks[3*i+1]>=pk)(i+=1;);
-      i<12 ? (
-        j=11;while(j>i)(
-          q=pdCycPeaks+3*j;q[]=q[-3];q[1]=q[-2];q[2]=q[-1];j-=1;
-        );
-        q=pdCycPeaks+3*i;q[]=f;q[1]=pk;q[2]=k;
-      );
-    );k+=1;
-  );
-  best=bestF=0;
-  // Candidate fundamentals are observed peaks / harmonic index, not fixed notes.
-  i=0;loop(12,
-    q=pdCycPeaks+3*i;
-    q[1]>0 ? (
-      h=1;loop(6,
-        cand=q[]/h;
-        cand>=max(45,1.4*bin) && cand<=1600 ? (
-          score=hit=first=0;j=0;
-          loop(12,
-            f=pdCycPeaks[3*j];energy=pdCycPeaks[3*j+1];
-            near=floor(f/cand+0.5);dist=abs(f-near*cand);
-            tol=max(0.65*bin,0.018*f);
-            near>=1 && near<=6 && dist<tol && energy>0 ? (
-              score+=energy*(1-dist/tol)/(1+0.12*(near-1));
-              hit+=1;near==1 ? first=max(first,energy);
-            );j+=1;
-          );
-          // Avoid subharmonics of isolated lines; require a resolved root or
-          // at least two harmonic observations and a substantial tonal peak.
-          (first>top*0.012 || hit>=2) ? (
-            score*=first>top*0.012 ? 1 : 0.72;
-            score>best ? (best=score;bestF=cand;);
-          );
-        );h+=1;
-      );
-    );i+=1;
-  );
-  bestF>0 && top>total*0.10 && best>total*0.08 ? (
-    rootH=rootL=rootR=0;h=1;
-    loop(6,
-      cand=bestF*h;near=nearP=0;j=0;
-      loop(12,
-        q=pdCycPeaks+3*j;dist=abs(q[]-cand);
-        dist<max(0.9*bin,0.025*cand) && q[1]>nearP ? (nearP=q[1];near=q[2];);
-        j+=1;
-      );
-      near>0 && cand<0.46*sr ? (
-        k=near;j=n-k;a=pdRemFFT[2*k];b=pdRemFFT[2*k+1];c=pdRemFFT[2*j];d=pdRemFFT[2*j+1];
-        lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
-        phaseL=atan2(li,lr)+$pi*0.5;phaseR=atan2(ri,rr)+$pi*0.5;
-        !rootH ? (rootH=h;rootL=phaseL/h;rootR=phaseR/h;);
-        // Reference both channels to the same phase to retain stereo offset.
-        p[4*(h-1)+2]=phaseL-h*rootL;p[4*(h-1)+3]=phaseR-h*rootL;
-        rad=min(1,max(0,floor(bestF/(2*bin)-0.5)));
-        lower=max(1,k-rad);upper=min(n/2-1,k+rad);
-        pl=pr=0;k=lower;loop(upper-lower+1,pl+=pdRemPowL[k];pr+=pdRemPowR[k];k+=1;);
-        p[4*(h-1)]=sqrt(2*pl);p[4*(h-1)+1]=sqrt(2*pr);
-        // Remove only the identified harmonic energy from hybrid's residual.
-        // Start from full power below, so nonharmonic peaks become texture.
-        k=lower;loop(upper-lower+1,
-          f=k*bin;idx=pdRemBand(f);q=pdNeuTmp+4*idx;
-          q[2]=max(0,q[2]-pdRemPowL[k]);q[3]=max(0,q[3]-pdRemPowR[k]);k+=1;
-        );
-      );h+=1;
-    );
-  );
-);
-// Centered Hann FFT; stereo is packed as real/imag and unpacked per bin.
-function pdRemAnalyzeFrame(row,n,sr,hop,src,frames,level,live,neuMap,neuStride) local(i,k,j,p,win,scale,a,b,c,d,lr,li,rr,ri,pl,pr,hz,band,
-  lo,hi,peak,peakPow,sumL,sumR,toneL,toneR,ratio,den,offset,phase,left,right,neighbor,bin,q,
-  eL,eR,actualL,actualR,shortN,shortStart,idx,weight,fullL,fullR,resL,resR,scaleL,scaleR)(
-  bin=sr/n;scale=2/(n*n*0.375);
-  i=0;loop(n,
-    j=row*hop+i-floor(n/2);
-    win=0.5-0.5*cos(2*$pi*i/n);
-    j>=0 && j<frames ? (
-      pdRemFFT[2*i]=src[2*j]*level*win;
-      pdRemFFT[2*i+1]=src[2*j+1]*level*win;
-    ) : (pdRemFFT[2*i]=pdRemFFT[2*i+1]=0;);
-    i+=1;
-  );
-  fft(pdRemFFT,n);fft_permute(pdRemFFT,n);
-  k=0;loop(n/2+1,
-    j=(n-k)%n;
-    a=pdRemFFT[2*k];b=pdRemFFT[2*k+1];c=pdRemFFT[2*j];d=pdRemFFT[2*j+1];
-    lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
-    pdRemPowL[k]=(lr*lr+li*li)*scale;
-    pdRemPowR[k]=(rr*rr+ri*ri)*scale;k+=1;
-  );
-  band=0;loop(8,
-    lo=max(1,ceil((band==0 ? 20 : 125*2^(band-1))/bin));
-    hi=min(n/2-1,ceil((band==7 ? sr*0.5 : 125*2^band)/bin)-1);
-    sumL=sumR=peakPow=0;peak=0;
-    k=lo;while(k<=hi)(
-      pl=pdRemPowL[k];pr=pdRemPowR[k];sumL+=pl;sumR+=pr;
-      pl+=pr;pl>peakPow ? (peak=k;peakPow=pl;);k+=1;
-    );
-    toneL=toneR=hz=phase=0;
-    peak>0 && sumL+sumR>0.000000000001 ? (
-      left=pdRemPowL[peak-1]+pdRemPowR[peak-1];
-      right=pdRemPowL[peak+1]+pdRemPowR[peak+1];
-      // A resolved peak must dominate its band and be a local maximum.
-      peakPow>=left && peakPow>=right && peakPow>0.32*(sumL+sumR) ? (
-        k=max(lo,peak-1);loop(min(hi,peak+1)-k+1,
-          toneL+=pdRemPowL[k];toneR+=pdRemPowR[k];k+=1;
-        );
-        // Reject a broad/noisy hump and retain the residual as band noise.
-        ratio=(toneL+toneR)/max(0.000000000001,sumL+sumR);
-        ratio>=0.60 ? (
-          den=left-2*peakPow+right;
-          offset=abs(den)>0.000000000001 ? max(-0.5,min(0.5,0.5*(left-right)/den)) : 0;
-          hz=(peak+offset)*bin;
-          j=n-peak;a=pdRemFFT[2*peak];b=pdRemFFT[2*peak+1];c=pdRemFFT[2*j];d=pdRemFFT[2*j+1];
-          lr=(a+c)*0.5;li=(b-d)*0.5;rr=(b+d)*0.5;ri=(c-a)*0.5;
-          phase=atan2(ri,rr)-atan2(li,lr);phase-=2*$pi*floor((phase+$pi)/(2*$pi));
-        ) : (toneL=toneR=0;);
-      );
-    );
-    // The old source-pitched model stays available independently.
-    live ? (
-      p=pdRemMap+row*pdRemRow+6*band;
-      p[]=sqrt(max(0,sumL-toneL));p[1]=sqrt(max(0,sumR-toneR));
-      p[2]=sqrt(2*toneL);p[3]=sqrt(2*toneR);p[4]=hz;p[5]=phase;
-    );
-    p=pdNeuTmp+4*band;p[]=sumL;p[1]=sumR;
-    p[2]=max(0,sumL-toneL);p[3]=max(0,sumR-toneR);
-    band+=1;
-  );
-  live ? (
-    // Hybrid removes only recognized harmonic energy, not unrelated peaks.
-    band=0;loop(8,p=pdNeuTmp+4*band;p[2]=p[];p[3]=p[1];band+=1;);
-    pdCycAnalyze(row,n,sr);
-  );
-  // The long FFT captures coloration; a much shorter local RMS envelope
-  // preserves attacks and gaps instead of smearing their energy across it.
-  eL=eR=0;band=0;loop(8,p=pdNeuTmp+4*band;eL+=p[];eR+=p[1];band+=1;);
-  actualL=actualR=0;shortN=max(1,hop);shortStart=row*hop-floor(shortN/2);
-  i=0;loop(shortN,
-    j=shortStart+i;
-    j>=0 && j<frames ? (
-      actualL+=sqr(src[2*j]*level);actualR+=sqr(src[2*j+1]*level);
-    );i+=1;
-  );
-  scaleL=actualL/shortN/max(0.000000000001,eL);
-  scaleR=actualR/shortN/max(0.000000000001,eR);
-  // Spread energy across fixed adjacent octave bands, never retain a
-  // narrow spectral line. Edge weights conserve total band energy.
-  band=0;loop(8,
-    p=pdNeuTmp+4*band;idx=max(0,band-1);a=pdNeuTmp+4*idx;
-    idx=min(7,band+1);b=pdNeuTmp+4*idx;
-    fullL=0.6*p[]+0.2*a[]+0.2*b[];
-    fullR=0.6*p[1]+0.2*a[1]+0.2*b[1];
-    resL=0.6*p[2]+0.2*a[2]+0.2*b[2];
-    resR=0.6*p[3]+0.2*a[3]+0.2*b[3];
-    q=neuMap+row*neuStride+(live ? 4 : 2)*band;
-    q[]=sqrt(max(0,fullL*scaleL));q[1]=sqrt(max(0,fullR*scaleR));
-    live ? (q[2]=sqrt(max(0,resL*scaleL));q[3]=sqrt(max(0,resR*scaleR)););
-    band+=1;
-  );
-  live ? (
-    p=pdCycMap+row*pdCycRow;i=0;loop(6,
-      p[4*i]*=sqrt(max(0,scaleL));p[4*i+1]*=sqrt(max(0,scaleR));i+=1;
-    );
-  );
-);
-function pdRemStep()(
-  // Bound work per block, avoid doing an entire FFT analysis in a UI click.
-  loop(min(4,max(0,pdRemRows-pdRemDone)),
-    pdRemAnalyzeFrame(pdRemDone,pdRemSize,pdExcSR,pdRemHop,pdExcBuf,pdExcN,pdExcScale,1,pdNeuMap,pdNeuRow);pdRemDone+=1;
-  );
-);
-// Per-voice coefficient update. Band noise uses adjacent one-pole lowpasses
-// with variance compensation; prominent partials use continuous phase.
-function pdRemCoeffs(st,at,repeatNow,fade,ratio) local(x,i,j,f,p,q,r,z,k,m,w,blend,band,a,prevA,
-    var,prevVar,cov,norm,hz,phase,other,hi,delta,rr)(
-  x=min(pdRemRows-1,max(0,at/pdRemHop));i=floor(x);j=min(pdRemRows-1,i+1);f=x-i;
-  blend=0;
-  repeatNow && at>=pdExcN-fade ? (
-    x=(at-(pdExcN-fade))/pdRemHop;k=floor(x);m=min(pdRemRows-1,k+1);w=x-k;
-    blend=(at-(pdExcN-fade))/fade;
-  );
-  band=0;prevA=1;prevVar=0;
-  loop(8,
-    p=pdRemMap+i*pdRemRow+6*band;q=pdRemMap+j*pdRemRow+6*band;
-    r=st+12*band;z=0;
-    loop(4,
-      delta=p[z]+f*(q[z]-p[z]);
-      blend>0 ? (
-        other=pdRemMap+k*pdRemRow+6*band;hi=pdRemMap+m*pdRemRow+6*band;
-        delta=delta*(1-blend)+blend*(other[z]+w*(hi[z]-other[z]));
-      );
-      r[3+z]=delta;z+=1;
-    );
-    hz=p[4]>0 && q[4]>0 ? p[4]+f*(q[4]-p[4]) : max(p[4],q[4]);
-    phase=p[5]+f*(q[5]-p[5]-2*$pi*floor((q[5]-p[5]+$pi)/(2*$pi)));
-    blend>0 ? (
-      other=pdRemMap+k*pdRemRow+6*band;hi=pdRemMap+m*pdRemRow+6*band;
-      rr=other[4]>0 && hi[4]>0 ? other[4]+w*(hi[4]-other[4]) : max(other[4],hi[4]);
-      rr>0 ? hz=hz>0 ? hz*(1-blend)+rr*blend : rr;
-    );
-    hz*=ratio;
-    r[7]=hz>0 && hz<0.46*srate ? 2*$pi*hz/srate : 0;
-    !r[7] ? (r[5]=r[6]=0;);
-    r[8]=phase;
-    a=band==7 ? 0 : exp(-2*$pi*min(0.46*srate,125*2^band*ratio)/srate);
-    var=(1-a)/(1+a);
-    cov=(1-a)*(1-prevA)/max(0.000000001,1-a*prevA);
-    norm=1/sqrt(max(0.000001,var+prevVar-2*cov));
-    r[3]*=norm;r[4]*=norm;r[9]=a;prevA=a;prevVar=var;
-    band+=1;
-  );
-);
-function pdRemVoice(p,at,repeatNow,fade,ratio) local(st,r,b,l,w,prevL,prevR,nl,nr,phase,al,ar)(
-  st=pdRemState+pdRemStride*floor((p-pv)/64);
-  (!pdTick || !p[54]) ? (pdRemCoeffs(st,at,repeatNow,fade,ratio);p[54]=1;);
-  l=(rand(2)-1)*sqrt(3);w=(rand(2)-1)*sqrt(3);prevL=prevR=0;
-  pdRemL=pdRemR=0;b=0;
-  loop(8,
-    r=st+12*b;
-    r[]=r[9]*r[]+(1-r[9])*l;r[1]=r[9]*r[1]+(1-r[9])*w;
-    nl=r[]-prevL;nr=r[1]-prevR;prevL=r[];prevR=r[1];
-    phase=r[2]+r[7];phase>=2*$pi ? phase-=2*$pi;r[2]=phase;
-    al=r[7]>0 ? r[5]*sin(phase) : 0;ar=r[7]>0 ? r[6]*sin(phase+r[8]) : 0;
-    pdRemL+=r[3]*nl+al;pdRemR+=r[4]*nr+ar;
-    b+=1;
-  );
-);
-// Interpolate fixed broad-band RMS envelopes. No source pitch or narrow
-// spectral peaks enter this noise generator. For hybrid use residual RMS.
-function pdNeuCoeffs(st,map,stride,rows,hop,frames,at,repeatNow,fade,sr,hybrid) local(x,i,j,f,k,m,w,blend,band,p,q,r,delta,z,a,prevA,var,prevVar,cov,norm,other,hi,bs)(
-  x=min(rows-1,max(0,at/hop));i=floor(x);j=min(rows-1,i+1);f=x-i;blend=0;
-  repeatNow && at>=frames-fade ? (
-    x=min(rows-1,(at-(frames-fade))/hop);k=floor(x);m=min(rows-1,k+1);w=x-k;
-    blend=(at-(frames-fade))/fade;
-  );
-  band=0;prevA=1;prevVar=0;bs=stride/8;
-  loop(8,
-    p=map+i*stride+bs*band+2*hybrid;q=map+j*stride+bs*band+2*hybrid;r=st+12*band;
-    z=0;loop(2,
-      delta=p[z]+f*(q[z]-p[z]);
-      blend>0 ? (
-        other=map+k*stride+bs*band+2*hybrid;hi=map+m*stride+bs*band+2*hybrid;
-        delta=delta*(1-blend)+blend*(other[z]+w*(hi[z]-other[z]));
-      );r[3+z]=delta;z+=1;
-    );
-    a=band==7 ? 0 : exp(-2*$pi*min(0.46*sr,125*2^band)/sr);
-    var=(1-a)/(1+a);cov=(1-a)*(1-prevA)/max(0.000000001,1-a*prevA);
-    norm=1/sqrt(max(0.000001,var+prevVar-2*cov));
-    r[3]*=norm;r[4]*=norm;r[9]=a;prevA=a;prevVar=var;
-    band+=1;
-  );
-);
-function pdNeuSample(st) local(b,r,l,w,prevL,prevR,nl,nr)(
-  l=(rand(2)-1)*sqrt(3);w=(rand(2)-1)*sqrt(3);prevL=prevR=0;
-  pdNeuL=pdNeuR=0;b=0;
-  loop(8,
-    r=st+12*b;
-    r[]=r[9]*r[]+(1-r[9])*l;r[1]=r[9]*r[1]+(1-r[9])*w;
-    nl=r[]-prevL;nr=r[1]-prevR;prevL=r[];prevR=r[1];
-    pdNeuL+=r[3]*nl;pdNeuR+=r[4]*nr;b+=1;
-  );
-);
-function pdCycSample(p,at,repeatNow,fade,hz) local(x,i,j,f,k,m,w,blend,h,aa,bb,cc,dd,l,r,pl,pr,phase,other,hi)(
-  x=min(pdRemRows-1,max(0,at/pdRemHop));i=floor(x);j=min(pdRemRows-1,i+1);f=x-i;blend=0;
-  repeatNow && at>=pdExcN-fade ? (
-    x=min(pdRemRows-1,(at-(pdExcN-fade))/pdRemHop);k=floor(x);m=min(pdRemRows-1,k+1);w=x-k;
-    blend=(at-(pdExcN-fade))/fade;
-  );
-  p[55]+=2*$pi*hz/srate;p[55]-=2*$pi*floor(p[55]/(2*$pi));
-  pdCycL=pdCycR=0;h=0;
-  loop(6,
-    (h+1)*hz<0.46*srate ? (
-      aa=pdCycMap+i*pdCycRow+4*h;bb=pdCycMap+j*pdCycRow+4*h;
-      l=aa[]+f*(bb[]-aa[]);r=aa[1]+f*(bb[1]-aa[1]);
-      // Circular phase interpolation. When a component vanishes, retain
-      // the other frame's phase rather than rotating toward an arbitrary zero.
-      pl=aa[]>0.000001 && bb[]>0.000001 ? aa[2]+f*(bb[2]-aa[2]-2*$pi*floor((bb[2]-aa[2]+$pi)/(2*$pi))) : aa[]>bb[] ? aa[2] : bb[2];
-      pr=aa[1]>0.000001 && bb[1]>0.000001 ? aa[3]+f*(bb[3]-aa[3]-2*$pi*floor((bb[3]-aa[3]+$pi)/(2*$pi))) : aa[1]>bb[1] ? aa[3] : bb[3];
-      blend>0 ? (
-        other=pdCycMap+k*pdCycRow+4*h;hi=pdCycMap+m*pdCycRow+4*h;
-        l=l*(1-blend)+blend*(other[]+w*(hi[]-other[]));
-        r=r*(1-blend)+blend*(other[1]+w*(hi[1]-other[1]));
-      );
-      phase=(h+1)*p[55];pdCycL+=l*sin(phase+pl);pdCycR+=r*sin(phase+pr);
-    );h+=1;
-  );
-);
-!pdExcReady ? (
-  pdExcSource=pdExcKind=pdExcN=pdExcMode=pdExcTrack=0;
-  pdExcRate=pdExcGain=pdExcBlend=1;pdExcPeak=1;pdExcReady=1;
-  pdExcModel=0;pdExcScale=1;
-);
-function pdExcRead(at,ch) local(i,j,f)(
-  at=min(pdExcN-1,max(0,at));i=floor(at);j=min(pdExcN-1,i+1);f=at-i;
-  pdExcBuf[2*i+ch]+f*(pdExcBuf[2*j+ch]-pdExcBuf[2*i+ch]);
-);
-// Each note owns a playhead and a DC-blocker. No sampled audio goes directly to output.
-function pdExcVoice(p) local(at,n,fade,repeatNow,l,r,w,other,inc,edge,ratio,st)(
-  pdExcL=pdExcR=l=r=0;
-  p[49]!=pdExcRevision ? (
-    p[48]=p[50]=p[51]=p[52]=p[53]=p[54]=p[55]=0;p[49]=pdExcRevision;
-    memset(pdRemState+pdRemStride*floor((p-pv)/64),0,pdRemStride);
-  );
-  pdExcSource && pdExcN>1 ? (
-    n=pdExcN;at=p[48];fade=max(1,min(floor(n/4),floor(pdExcSR*0.005)));
-    repeatNow=pdExcMode==2 || (pdExcMode==1 && p[1]);
-    at<n ? (
-      // New modes decouple envelope time from note pitch completely.
-      ratio=pdExcModel<2 && pdExcTrack ? p[11]/261.6255653*2^(pdBend/12) : 1;
-      pdExcModel>=2 ? (
-        pdRemRows>0 && pdRemDone==pdRemRows ? (
-          st=pdRemState+pdRemStride*floor((p-pv)/64);
-          pdExcModel!=3 ? (
-            (!pdTick || !p[54]) ? (
-              pdNeuCoeffs(st,pdNeuMap,pdNeuRow,pdRemRows,pdRemHop,n,at,repeatNow,fade,srate,pdExcModel==4);p[54]=1;
-            );
-            pdNeuSample(st);l=pdNeuL;r=pdNeuR;
-          );
-          pdExcModel>=3 ? (
-            pdCycSample(p,at,repeatNow,fade,p[11]*2^(pdBend/12));l+=pdCycL;r+=pdCycR;
-          );
-        );
-        // Do not play pitched source audio while a neutral model is building.
-      ) : pdExcModel==1 && pdRemRows>0 && pdRemDone==pdRemRows ? (
-        pdRemVoice(p,at,repeatNow,fade,ratio);l=pdRemL;r=pdRemR;
-      ) : (
-        l=pdExcRead(at,0);r=pdExcRead(at,1);
-        repeatNow && at>=n-fade ? (
-          other=at-(n-fade);w=other/fade;
-          l=l*(1-w)+pdExcRead(other,0)*w;r=r*(1-w)+pdExcRead(other,1)*w;
-        );
-        l*=pdExcScale;r*=pdExcScale;
-      );
-      edge=min(1,at/max(1,pdExcSR*0.002));
-      !repeatNow ? edge*=min(1,(n-at)/fade);
-      l*=edge;r*=edge;
-      inc=pdExcModel>=2 && pdRemDone<pdRemRows ? 0 : pdExcSR/srate*pdExcRate*ratio;
-      at+=inc;
-      repeatNow && at>=n ? at=fade+(at-n)%max(1,n-fade);
-      p[48]=at;
-    );
-    // Keep static offsets out of high-feedback delay loops.
-    p[52]=l-p[50]+pdExcHP*p[52];p[53]=r-p[51]+pdExcHP*p[53];
-    p[50]=l;p[51]=r;
-    pdExcL=max(-2,min(2,p[52]));pdExcR=max(-2,min(2,p[53]));
-  );
-);
 function sx_silence()(
   mxSum=mxCount=mxBody=mxReturn=mxSym=mxN=0;
-  memset(pv,0,8*64);memset(room,0,4*32768);memset(pdRemState,0,8*pdRemStride);
+  memset(pv,0,8*64);memset(room,0,4*32768);
   pdHeld=pdCount=pdClock=pdPedal=pdBend=pdWheel=pdFreeze=pdAge=pdWrite=pdRoom=0;
   pdExpression=pdTarget=1;sx_gate=pdCarryL=pdCarryR=0;
 );
@@ -882,7 +312,6 @@ function pdNote(ch,key,vel) local(i,p,best,rank,k)(
     i+=1;
   );
   p=pdChosen;pdCarryL+=p[14];pdCarryR+=p[15];memset(p,0,64);
-  memset(pdRemState+pdRemStride*floor((p-pv)/64),0,pdRemStride);
   pdAge+=1;p[]=p[1]=1;p[3]=k;p[7]=vel/127;p[8]=pdAge;
   p[11]=440*2^((key-69)/12);p[12]=pdAge*2.39996;
 );
@@ -908,71 +337,52 @@ function pdEnv(t,a,d,h)(
 );
 // Smooth, continuous filtered noise excites a tuned loop. A small
 // periodic force stabilizes the perceived root during slow swells.
-function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive,sampleEnv) local(hz,len,i,f,y,x,z,force,blend,drive,fit,ap,delay,decay,col,old)(
+function pdString(q,buf,base,env,life,phase,feed,loss) local(hz,len,i,f,y,x,z,force)(
   pdTick==0 || !life ? (
-    fit=pdFitActive;
-    hz=base*2^((pdBend+(pdCleanActive ? 0 : 0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase))))+fit*pdFitTune/100)/12);
-    len=min(16380,max(5,srate/hz));ap=fit*pdFitDisp;
-    delay=(1-ap)/(1+ap);decay=fit ? pdFitT60 : pdCleanActive ? pdClean[] : 0.4+7*pd[14];
-    q[4]=max(2,len-1-delay*fit);q[5]=exp(-6.907755*len/(srate*decay));
-    q[12]=ap;q[13]=fit;
-    q[11]=pdCleanActive ? 0 : pd[20]*(0.83+0.17*sin(phase+pdClock*0.71));
+    hz=base*2^((pdBend+0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase))))/12);
+    len=min(16380,max(5,srate/hz));
+    q[4]=len-1;q[5]=exp(-6.907755*len/(srate*(0.4+7*pd[14])));
+    q[11]=pd[20]*(0.83+0.17*sin(phase+pdClock*0.71));
     q[6]=2*$pi/len;q[7]=sqrt(1-q[5]*q[5]);
     !life ? q[8]=q[4];
   );
   q[8]+=pdSmooth*(q[4]-q[8]);i=floor(q[8]);f=q[8]-i;
   y=life>i ? buf[(pdWrite-i)&16383]*(1-f) : 0;
   life>i+1 ? y+=buf[(pdWrite-i-1)&16383]*f;
-  col=q[13] ? pdFitLoss : pdCleanActive ? pdClean[1] : pdLoss;
-  z=q[1]+col*(y+q[2]-2*q[1]);q[2]=q[1];q[1]=y;
-  q[13] ? (
-    // Stable first-order allpass: phase dispersion without adding energy.
-    old=z;z=q[12]*old+q[14]-q[12]*q[15];q[14]=old;q[15]=z;
-  ) : (q[14]=q[15]=0;);
+  z=q[1]+pdLoss*(y+q[2]-2*q[1]);q[2]=q[1];q[1]=y;
   q[3]+=q[6];q[3]>2*$pi ? q[3]-=2*$pi;
-  q[9]+=(pdCleanActive ? pdCleanColor : pdColor)*((rand(2)-1)-q[9]);
+  q[9]+=pdColor*((rand(2)-1)-q[9]);
   // A moving harmonic slope gives the sustained drive upper partials.
   force=sin(q[3])/max(0.05,1+q[11]*q[11]-2*q[11]*cos(q[3]));
-  drive=pdCleanActive ? 0.45*q[7]*q[9] : pd[13]*q[7]*q[9]+(1-q[5])*force;
-  blend=pdExcSource && pdExcN>1 ? pdExcBlend : 0;
-  // Use the loop's loss-dependent injection scale, not a parallel sample voice.
-  x=q[5]*z+env*drive*(1-blend)+sampleEnv*blend*0.75*pdExcGain*q[7]*sampleDrive;
+  x=q[5]*z+env*(pd[13]*q[7]*q[9]+(1-q[5])*force);
   // Replace a fraction of the reflected wave, keeping the loop dissipative.
   loss>0 ? x+=feed-loss*q[5]*z;
   buf[pdWrite]=x;
-  q[10]+=(pdCleanActive ? 1-pdExcHP : pdHP)*(x-q[10]);x-q[10];
+  q[10]+=pdHP*(x-q[10]);x-q[10];
 );
-function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss,sampleEnv,release,driveRelease,attack,ratio,width)(
+function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss)(
   t=p[6];p[6]+=1/srate;
-  release=pdCleanActive ? pdClean[2] : pd[4];
-  driveRelease=pdCleanActive ? min(0.03,release) : pd[8];
-  attack=pdCleanActive ? pdClean[6] : pd[1];
   p[1] ? (
-    p[4]=pdCleanActive ? min(1,t/attack) : pdEnv(t,pd[1],pd[2],pd[3]);
-    p[5]=pdCleanActive ? p[4] : pdEnv(t,pd[5],pd[6],pd[7]);
+    p[4]=pdEnv(t,pd[1],pd[2],pd[3]);
+    p[5]=pdEnv(t,pd[5],pd[6],pd[7]);
   ) : (
-    p[4]=p[9]*max(0,1-t/release)^2;
-    p[5]=p[10]*max(0,1-t/driveRelease)^2;
-    t>=release ? p[]=0;
+    p[4]=p[9]*max(0,1-t/pd[4])^2;
+    p[5]=p[10]*max(0,1-t/pd[8])^2;
+    t>=pd[4] ? p[]=0;
   );
   a=p[4]*p[7];e=p[5];
   feed=loss=0;
   mxReturn>0 && mxBodyLive && !pdFreeze ? (
     loss=mxReturn;feed=loss*mxBody;
   );
-  !pdCleanActive && mxSym>0 && mxCount>1 ? (
+  mxSym>0 && mxCount>1 ? (
     other=(mxSum-0.5*(p[14]+p[15]))/(mxCount-1);
     feed+=mxSym*other/(1+abs(other));loss+=mxSym;
   );
-  pdExcVoice(p);
-  // The recording already has an attack envelope; do not impose the slow
-  // procedural drive ADSR on it. Note release still fades the injected force.
-  sampleEnv=p[1] ? 1 : max(0,1-t/driveRelease)^2;
-  ratio=pdCleanActive ? 1 : pdRatio;width=pdCleanActive ? 1 : pd[12];
-  u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss,pdExcL,sampleEnv);
-  v=pdString(p+32,b+16384,p[11]*ratio,e,p[13],p[12]+2.1,feed,loss,pdExcR,sampleEnv);
+  u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss);
+  v=pdString(p+32,b+16384,p[11]*pdRatio,e,p[13],p[12]+2.1,feed,loss);
   p[13]+=1;
-  m=0.5*(u+v);u=m+width*(u-m);v=m+width*(v-m);
+  m=0.5*(u+v);u=m+pd[12]*(u-m);v=m+pd[12]*(v-m);
   p[14]=a*u;p[15]=a*v;mxNext+=a*m;padL+=p[14];padR+=p[15];
 );
 // Four unequal delays, orthogonal feedback and a lossless freeze.
@@ -1050,8 +460,8 @@ anTrack=10064000; anCand=10066000; anCost=10067000; anMatch=10067100;
 anRank=10067200; anRow=10067400; anBroad=10067800; anMask=10080000;
 // Per-frame measured Q, independent from all editor lanes; scratch and A/B banks.
 qMap=10485760;qWork=11010048;anMeta=10070000;diagMeta=10070400;diagTempMeta=10070800;
-// Each diagnostic bank holds 262144 stereo source + stereo projection frames.
-diagStore=11272192;diagWork=13369344;diagWeight=13893632;diagCap=262144;
+// Transient stereo source audition only, up to 262144 frames per bank.
+diagStore=11272192;diagCap=262144;
 diagInfo=10071200;diagN=0;diagAt=0;
 // Rank-two pencil scratch: 64 projected stereo observations, per-output split records.
 pencilObs=10072000;pencilSplit=10073000;
@@ -1077,96 +487,6 @@ acPairs=14606000;acUsed=14606100;acRate=14606200;acPrev=14606300;
 acCol=14606400;acBest=14606700;acKeys=14607000;
 acMeta=14611000;acBank=14612000;acLive=14619000;acSlew=14619200;
 acStride=3072;acMetaStride=32;acMax=12;acEnabled=1;
-// Additional stereo reconstruction per bank, independent modal render scratch.
-rcStore=14630000;rcCoeff=15680000;rcState=15680600;rcPairs=15681000;
-rcPaired=15681200;rcInfo=15681300;rcInv=15700000;rcStride=524288;
-// Load/capture is dispatched once from @block; the active buffer is not changed
-// if a file is invalid. The analyzer's scratch is reused only while it is idle.
-function pdExcCommit(kind,n,sr,ptr,ch) local(i,l,r,pk)(
-  pk=0;i=0;
-  loop(n,
-    l=ptr[ch*i];r=ch==2 ? ptr[ch*i+1] : l;
-    pk=max(pk,max(abs(l),abs(r)));
-    i+=1;
-  );
-  pk>0.000000001 ? (
-    i=0;loop(n,
-      pdExcBuf[2*i]=ptr[ch*i];pdExcBuf[2*i+1]=ch==2 ? ptr[ch*i+1] : ptr[ch*i];i+=1;
-    );
-    pdExcN=n;pdExcSR=sr;pdExcPeak=pk;pdExcSource=pdExcKind=kind;
-    pdFitInvalidate();pdRemGain();pdRemReset();pdExcRevision+=1;pdExcResult=1;sliderchange(-1);
-  ) : pdExcResult=-2;
-);
-function pdExcLoad(h) local(ch,sr,n,j,short)(
-  pdExcResult=-1;
-  h>=0 ? (
-    file_riff(h,ch,sr);
-    (ch==1 || ch==2) && sr>=8000 && sr<=192000 ? (
-      n=min(pdExcCap,floor(file_avail(h)/ch));short=file_avail(h)>n*ch;
-      n>1 ? (
-        j=floor(file_mem(h,audio,n*ch)/ch);
-        j>1 ? (pdExcCommit(3,j,sr,audio,ch);pdExcResult==1 && short ? pdExcResult=2;);
-      );
-    );
-    file_close(h);
-  );
-);
-// Independent neutral export job. Hold the file helper's token while
-// preparing; publish the completed raw-level stereo buffer atomically.
-function pdNeuExportStep() local(base,n,sr,ptr,at,edge,hp,l,r)(
-  base=65536;n=pdNeuExportN;sr=pdNeuExportSR;
-  gmem[base+2]!=pdNeuExportToken || gmem[base]!=-1 ? pdNeuExportRun=0 :
-  busy || pendingDrop || manualRequest || diagInfo[4*pdNeuExportSide]!=n ||
-    diagInfo[4*pdNeuExportSide+1]!=sr || !rcInfo[4*pdNeuExportSide] ? (
-      pdNeuExportRun=0;gmem[base]=5;
-  ) : (
-    pdNeuExportRun==1 ? (
-      ptr=diagStore+4*diagCap*pdNeuExportSide+2*diagCap;
-      loop(min(4,pdNeuExportRows-pdNeuExportDone),
-        pdRemAnalyzeFrame(pdNeuExportDone,pdNeuExportSize,sr,pdNeuExportHop,ptr,n,1,0,pdNeuExportMap,pdNeuExportRow);
-        pdNeuExportDone+=1;
-      );
-      pdNeuExportDone>=pdNeuExportRows ? (
-        pdNeuExportRun=2;pdNeuExportAt=0;memset(pdNeuExportSt,0,pdRemStride);
-        pdNeuExportPrevL=pdNeuExportPrevR=pdNeuExportHPL=pdNeuExportHPR=0;
-      );
-    ) : (
-      hp=exp(-2*$pi*20/sr);
-      loop(min(4096,n-pdNeuExportAt),
-        at=pdNeuExportAt;
-        !(at%32) ? pdNeuCoeffs(pdNeuExportSt,pdNeuExportMap,pdNeuExportRow,pdNeuExportRows,pdNeuExportHop,n,at,0,1,sr,0);
-        pdNeuSample(pdNeuExportSt);
-        edge=min(1,min(at,n-1-at)/max(1,min(n/4,sr*0.002)));
-        l=pdNeuL*edge;r=pdNeuR*edge;
-        pdNeuExportHPL=l-pdNeuExportPrevL+hp*pdNeuExportHPL;
-        pdNeuExportHPR=r-pdNeuExportPrevR+hp*pdNeuExportHPR;
-        pdNeuExportPrevL=l;pdNeuExportPrevR=r;
-        gmem[131072+2*at]=pdNeuExportHPL;gmem[131073+2*at]=pdNeuExportHPR;
-        pdNeuExportAt+=1;
-      );
-      pdNeuExportAt>=n ? (
-        pdNeuExportRun=0;gmem[base+4]=time_precise();gmem[base]=1;
-      );
-    );
-  );
-);
-function pdExcDispatch() local(req,side,n)(
-  req=pdExcRequest;pdExcRequest=0;pdExcResult=0;
-  req==1 ? (pdExcSource=0;pdFitRun=0;pdExcRevision+=1;sliderchange(-1);) :
-  req==4 ? (
-    busy ? pdExcResult=-3 : pdExcLoad(file_open(#pdExcPath));
-  ) : (
-    side=req-2;
-    busy ? pdExcResult=-3 :
-    diagInfo[4*side]>1 && rcInfo[4*side] ? (
-      n=diagInfo[4*side];
-      pdExcCommit(side+1,n,diagInfo[4*side+1],diagStore+4*diagCap*side+2*diagCap,2);
-      pdExcResult==1 && diagInfo[4*side+3] ? pdExcResult=2;
-    ) : pdExcKind==side+1 && pdExcN>1 ? (
-      pdExcSource=pdExcKind;pdExcRevision+=1;pdExcResult=1;sliderchange(-1);
-    ) : pdExcResult=-4;
-  );
-);
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -1177,7 +497,7 @@ function ownerof(idx) local(k,result)(
   k=0;result=idx;loop(64,partner(k)==idx ? result=k;k+=1;);result;
 );
 xp=22000;trace=23000;wave=7400000;
-ex_defaults(xp);ex_reset();
+memset(xp,0,9);
 function loadexc(h) local(n,ch,sr,j,k,len)(
   xerror=1;
   h>=0 ? (
@@ -1245,7 +565,7 @@ function defaults() local(i,p)(
 // Synthetic inharmonic map. No recorded audio is needed to audition motion.
 // Two identical endpoints keep the normal editor usable with no recording.
 function manualBank(side) local(j,ptr,t,h)(
-  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);memset(bmInfo+8*side,0,8);memset(acMeta+acMetaStride*side,0,acMetaStride);memset(acSlew+acMax*side,0,acMax);diagInfo[side*4]=0;rcInfo[side*4]=0;
+  clearbank(side);resetTuning(side);memset(aq+64*side,0,64);memset(anMeta+256*side,0,256);memset(beBank+8*side,0,8);memset(fitBank+fitStride*side,0,fitStride);memset(bmInfo+8*side,0,8);memset(acMeta+acMetaStride*side,0,acMetaStride);memset(acSlew+acMax*side,0,acMax);diagInfo[side*4]=0;
   ptr=side ? secondary : active;
   t=side ? secondTune : tuning;
   memset(ptr,0,640);
@@ -2318,182 +1638,17 @@ function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,
 // STFT mask around retained narrow tracks. Broad envelope bands deliberately
 // remain in the residual: this is tonal coverage, not an independent resynthesis.
 // Set up pairs in native map order, not the frequency-bin ordering.
-function rcSetup() local(i,j,a,b,aa,bb,p)(
-  rcModes=0;i=0;loop(64,anRank[i]>=0 ? rcModes=i+1;i+=1;);
-  rcPairCount=0;memset(rcPaired,0,64);
-  i=0;loop(acCount,
-    a=acPairs[2*i];b=acPairs[2*i+1];aa=bb=-1;j=0;
-    loop(rcModes,anRank[j]==a ? aa=j;anRank[j]==b ? bb=j;j+=1;);
-    aa>=0 && bb>=0 ? (
-      p=rcPairs+5*rcPairCount;p[]=aa;p[1]=bb;p[2]=i;
-      rcPaired[aa]=rcPaired[bb]=1;rcPairCount+=1;
-    );i+=1;
-  );
-);
-// Use the rendered map (frequency, strength, measured Q) at the source
-// rate. These are the same normalized modal coefficients as the live DSP.
-function rcCoeffs(at) local(i,u,v,z,p,b,f,q,g,a,r,k,j,frac,rate,x,y)(
-  at=clamp(at,0,count-1);z=at-floor(at);
-  u=work+320*floor(at);v=work+320*min(count-1,floor(at)+1);
-  i=0;loop(rcModes,
-    p=rcCoeff+8*i;b=u+5*i;
-    f=b[]+z*(v[5*i]-b[]);g=b[1]+z*(v[5*i+1]-b[1]);
-    q=qWork[64*floor(at)+i]+z*(qWork[64*min(count-1,floor(at)+1)+i]-qWork[64*floor(at)+i]);
-    f<12 || f>=0.46*rate_in ? g=0;
-    a=2*$pi*clamp(f,12,0.46*rate_in)/rate_in;
-    r=exp(-a/(2*clamp(q,0.65,4000)));
-    p[]=a;p[1]=r;p[2]=modalCenterGain(a,r);p[3]=max(0,g);
-    p[4]=r*cos(a);p[5]=r*sin(a);i+=1;
-  );
-  frac=at*(bmKeys-1)/max(1,count-1);k=min(bmKeys-2,floor(frac));frac-=k;
-  j=0;loop(rcPairCount,
-    p=rcPairs+5*j;i=p[2];
-    rate=acKeys[acMax*k+i]+frac*(acKeys[acMax*(k+1)+i]-acKeys[acMax*k+i]);
-    x=rcCoeff+8*p[];y=rcCoeff+8*p[1];
-    x[3]<=0 || y[3]<=0 ? rate=0;
-    a=rate/rate_in;p[3]=cos(a);p[4]=sin(a);j+=1;
-  );
-);
-// Exact frozen-time complex response for this nominal network. The
-// separate forward renderer below is time-domain, not an STFT identity.
-function rcTransfer(w) local(i,p,q,t,a,b,zr,zi)(
-  zr=zi=0;i=0;loop(rcModes,
-    p=rcCoeff+8*i;
-    !rcPaired[i] && p[3]>0 ? (
-      fitModal(p[],p[1],w);
-      zr+=fitRe*p[2]*p[3];zi+=fitIm*p[2]*p[3];
-    );i+=1;
-  );
-  i=0;loop(rcPairCount,
-    t=rcPairs+5*i;p=rcCoeff+8*t[];q=rcCoeff+8*t[1];
-    p[3]>0 || q[3]>0 ? (
-      acBranch(p[],p[1],q[],q[1],p[2],q[2],p[3],q[3],t[3],t[4],w);
-      a=acRe;b=acIm;
-      acBranch(-p[],p[1],-q[],q[1],p[2],q[2],p[3],q[3],t[3],t[4],w);
-      zr+=(a+acRe)*0.5;zi+=(b+acIm)*0.5;
-    );i+=1;
-  );rcRe=zr;rcIm=zi;
-);
-function rcBeginFrame()(
-  rcCoeffs((diagFrame+diagFFT/2)/hop);
-  rcBin=0;anStage=10;
-);
-function rcInverse() local(k,n,w,h2,f,reg,den)(
-  // Bounded inverse H* / (|H|^2 + lambda^2). The denominator also
-  // limits inverse boost to 8x. Outside the body band use more damping.
-  n=min(256,diagFFT/2+1-rcBin);k=rcBin;
-  loop(n,
-    w=2*$pi*k/diagFFT;f=k*rate_in/diagFFT;
-    rcTransfer(w);h2=sqr(rcRe)+sqr(rcIm);
-    reg=f<beLow || f>min(beHigh,0.46*rate_in) ? 0.08 : 0.025;
-    den=max(0.000000000001,max(h2+reg*reg,sqrt(h2)/8));
-    rcInv[2*k]=rcRe/den;
-    rcInv[2*k+1]=k==0 || k==diagFFT/2 ? 0 : -rcIm/den;
-    k+=1;
-  );rcBin+=n;
-  rcBin>=diagFFT/2+1 ? anStage=2;
-);
+// Copy unprocessed source for audition. No inverse filter or residual.
 function diagStart()(
-  diagLen=min(samples,diagCap);diagFFT=64;
-  while(diagFFT<min(8192,max(1024,rate_in*0.085)))(diagFFT*=2;);
-  diagHop=diagFFT/4;diagFrame=-diagFFT+diagHop;
-  memset(diagWork,0,2*diagLen);memset(diagWeight,0,diagLen);
-  anMode==4 ? (rcSetup();rcPeak=rcExcE=0;rcBeginFrame();) : anStage=2;
+  diagLen=min(samples,diagCap);diagWrite=0;anStage=3;
 );
-function diagProject() local(n,i,k,x,y,w,p,j,f,q,b,bin,center,spread,lo,hi,z,m,at,fr,u,v,aInv,bInv)(
-  // Frame position refers to the center of the Hann analysis window.
-  at=clamp((diagFrame+diagFFT/2)/hop,0,count-1);
-  fr=at-floor(at);u=work+320*floor(at);v=work+320*min(count-1,floor(at)+1);
-  memset(anMask,0,diagFFT/2+1);
-  bin=rate_in/diagFFT;j=0;
-  loop(64,
-    p=u+5*j; b=v+5*j;
-    diagTempMeta[4*j]>0 && diagTempMeta[4*j]!=3 && diagTempMeta[4*j]!=7 && (p[1]+b[1])*anGain>0.000001 ? (
-      f=p[] && b[] ? p[]+(b[]-p[])*fr : max(p[],b[]);
-      q=max(1,anMatch[j]);center=f/bin;
-      spread=clamp(max(2,0.5*f/(q*bin)),2,12);
-      lo=max(1,floor(center-2*spread));hi=min(diagFFT/2-1,ceil(center+2*spread));
-      k=lo;loop(max(0,hi-lo+1),
-        z=abs(k-center)/spread;
-        m=z<=0.75 ? 1 : z<2 ? 0.5+0.5*cos($pi*(z-0.75)/1.25) : 0;
-        anMask[k]=max(anMask[k],m);k+=1;
-      );
-    );j+=1;
-  );
-  i=0;loop(diagFFT,
-    n=diagFrame+i;x=y=0;
-    n>=0 && n<diagLen ? (
-      p=audio+n*channels;x=p[];y=channels==2 ? p[1] : x;
-    );
-    w=0.5-0.5*cos(2*$pi*i/diagFFT);
-    anFFT[2*i]=x*w;anFFT[2*i+1]=y*w;i+=1;
-  );
-  fft(anFFT,diagFFT);fft_permute(anFFT,diagFFT);
-  i=0;loop(diagFFT,
-    k=min(i,diagFFT-i);
-    anMode==4 ? (
-      x=anFFT[2*i];y=anFFT[2*i+1];
-      aInv=rcInv[2*k];bInv=rcInv[2*k+1]*(i>diagFFT/2 ? -1 : 1);
-      anFFT[2*i]=x*aInv-y*bInv;anFFT[2*i+1]=x*bInv+y*aInv;
-    ) : (m=anMask[k];anFFT[2*i]*=m;anFFT[2*i+1]*=m;);
-    i+=1;
-  );
-  fft_ipermute(anFFT,diagFFT);ifft(anFFT,diagFFT);
-  i=0;loop(diagFFT,
-    n=diagFrame+i;n>=0 && n<diagLen ? (
-      w=0.5-0.5*cos(2*$pi*i/diagFFT);
-      diagWork[2*n]+=anFFT[2*i]*w/diagFFT;
-      diagWork[2*n+1]+=anFFT[2*i+1]*w/diagFFT;
-      diagWeight[n]+=w*w;
-    );i+=1;
-  );
-  diagFrame+=diagHop;
-  diagFrame>=diagLen ? (diagWrite=0;diagSrcE=diagResE=0;anStage=3;) : anMode==4 ? rcBeginFrame();
-);
-function diagFinalize() local(i,n,p,d,x,y,a,b,w)(
-  d=diagStore+targetB*4*diagCap;diagInfo[targetB*4]=0;
-  i=0;loop(min(2048,diagLen-diagWrite),
+function diagFinalize() local(i,n,p,d)(
+  d=diagStore+targetB*2*diagCap;i=0;
+  loop(min(4096,diagLen-diagWrite),
     n=diagWrite+i;p=audio+n*channels;
-    x=p[];y=channels==2 ? p[1] : x;
-    w=max(0.000000001,diagWeight[n]);a=diagWork[2*n]/w;b=diagWork[2*n+1]/w;
-    d[2*n]=x;d[2*n+1]=y;
-    d[2*diagCap+2*n]=a;d[2*diagCap+2*n+1]=b;
-    diagSrcE+=x*x+y*y;
-    anMode==4 ? (
-      rcPeak=max(rcPeak,max(max(abs(x),abs(y)),max(abs(a),abs(b))));rcExcE+=a*a+b*b;
-    ) : diagResE+=sqr(x-a)+sqr(y-b);
-    i+=1;
+    d[2*n]=p[];d[2*n+1]=channels==2 ? p[1] : p[];i+=1;
   );
-  diagWrite+=i;
-  diagWrite>=diagLen ? (
-    anMode==4 ? (rcWrite=0;diagResE=0;memset(rcState,0,4*64);anStage=11;) : anStage=4;
-  );
-);
-// Independent forward render: drive the time-varying modal recurrence
-// with the estimated excitation, starting from zero stored energy.
-function rcRender() local(n,i,j,p,q,t,u,c,d,a,b,x,y,ol,orr,erL,erR,dst,src,exc,nn)(
-  src=diagStore+targetB*4*diagCap;exc=src+2*diagCap;dst=rcStore+targetB*rcStride;
-  nn=min(512,diagLen-rcWrite);n=rcWrite;
-  loop(nn,
-    n%32==0 ? rcCoeffs(n/hop);
-    x=exc[2*n];y=exc[2*n+1];
-    j=0;loop(rcPairCount,
-      t=rcPairs+5*j;p=rcState+4*t[];q=rcState+4*t[1];c=t[3];d=t[4];i=0;
-      loop(4,a=p[i];p[i]=c*a+d*q[i];q[i]=c*q[i]-d*a;i+=1;);j+=1;
-    );
-    ol=orr=0;i=0;loop(rcModes,
-      p=rcState+4*i;q=rcCoeff+8*i;c=q[4];d=q[5];
-      a=p[];b=p[2];
-      p[]=c*a-d*p[1]+x*q[2];p[1]=d*a+c*p[1];
-      p[2]=c*b-d*p[3]+y*q[2];p[3]=d*b+c*p[3];
-      ol+=p[]*q[3];orr+=p[2]*q[3];i+=1;
-    );
-    dst[2*n]=ol;dst[2*n+1]=orr;
-    erL=src[2*n]-ol;erR=src[2*n+1]-orr;
-    diagResE+=erL*erL+erR*erR;
-    rcPeak=max(rcPeak,max(max(abs(ol),abs(orr)),max(abs(erL),abs(erR))));n+=1;
-  );rcWrite+=nn;
-  rcWrite>=diagLen ? anStage=4;
+  diagWrite+=i;diagWrite>=diagLen ? anStage=4;
 );
 function acPublish() local(i,j,k,p,a,b,aa,bb)(
   p=acMeta+acMetaStride*targetB;
@@ -2536,12 +1691,7 @@ function publishAnalysis()(
       beBank[8*targetB+4]=beF0Max;beBank[8*targetB+5]=beFrames;
       beBank[8*targetB+6]=beFallback;beBank[8*targetB+7]=beEnvFrames;
     );
-    rcInfo[4*targetB]=anMode==4;
-    rcInfo[4*targetB+1]=min(0.5,0.9/max(0.000000001,rcPeak));
-    rcInfo[4*targetB+2]=10*log10(max(0.000000001,diagResE/max(0.000000001,diagSrcE)));
-    rcInfo[4*targetB+3]=10*log10(max(0.000000001,rcExcE/max(0.000000001,diagSrcE)));
     diagInfo[4*targetB+1]=rate_in;
-    diagInfo[4*targetB+2]=10*log10(max(0.000000001,diagResE/max(0.000000001,diagSrcE)));
     diagInfo[4*targetB+3]=samples>diagLen;
     diagInfo[4*targetB]=diagLen;diagAt=0;
     status=shortened ? 2 : 1;editB=targetB;slider60=0;
@@ -2592,8 +1742,7 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,shar
     );
     highest=max(highest,sqrt(e));centerRow(p);row+=1;
     row>=count ? (highest>0 ? diagStart() : (busy=0;status=-2;););
-  ) : anStage==11 ? rcRender() : anStage==10 ? rcInverse() : anStage==9 ? anScanLevel() : anStage==8 ? bmNext() : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==2 ? diagProject() :
-      anStage==3 ? diagFinalize() : publishAnalysis();
+  ) : anStage==9 ? anScanLevel() : anStage==8 ? bmNext() : anStage==7 ? fitIterate() : anStage==6 ? (beRenderRow();row>=count ? diagStart();) : anStage==5 ? pencilNext() : anStage==3 ? diagFinalize() : publishAnalysis();
 );
 
 // Shared by @block and @sample. Keep both helpers in @init.
@@ -2766,12 +1915,12 @@ function runControlAction()(
   slider2==9 ? (killPending=1;mutedAll=1;);
   slider2==10 ? mutedAll=0;
   slider2==7 ? (
-    slider58=0;slider59=2*floor(slider59/2);slider3=0;slider4=0;slider5=1;slider6=0;
+    slider58=0;slider59=0;slider3=0;slider4=0;slider5=1;slider6=0;
     slider7=0;slider8=100;slider15=3;slider16=0;slider24=0;
     slider26=0;slider28=0;slider31=0;clockpos=0;
     sliderchange(-1);
   );
-  slider2==5 ? (busy=0;diagInfo[4]=0;rcInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(bmInfo+8,0,8);memset(acMeta+acMetaStride,0,acMetaStride);memset(acSlew+acMax,0,acMax);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
+  slider2==5 ? (busy=0;diagInfo[4]=0;memset(beBank+8,0,8);memset(fitBank+fitStride,0,fitStride);memset(bmInfo+8,0,8);memset(acMeta+acMetaStride,0,acMetaStride);memset(acSlew+acMax,0,acMax);memset(anMeta+256,0,256);memset(aq+64,0,64); bframes=0; status=0; memset(voices+3072,0,3072); memset(8064,0,64); editB=0;);
   slider2==1 || slider2==4 ? startanalysis(padOpenSource());
   slider2==3 ? (memset(voices,0,6144); panic(););
   slider2!=0 ? (slider2=0; sliderchange(slider2););
@@ -2779,7 +1928,7 @@ function runControlAction()(
 @serialize
 // Never let an unfinished analysis or a held controller overwrite recalled state.
 file_avail(0)>=0 ? (
-  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=sendSettings=xerror=0;ex_reset();memset(undoValid,0,2);pendingDrop=busy=status=importOpen=meOpen=meFocus=pdExcRequest=0; panic(); memset(voices,0,6144);
+  pdMenu=pdSelected=pdDrawing=pageOpen=browser=previewPair=pointFocus=sxListen=0;manualRequest=confirmBank=0;waveAt=xerror=0;memset(undoValid,0,2);pendingDrop=busy=status=importOpen=meOpen=meFocus=0; panic(); memset(voices,0,6144);
   envelope=response=clockpos=0; gdrag=0;
 );
 header=-frames; file_var(0,header);
@@ -2829,7 +1978,9 @@ xversion==1 ? (
   file_mem(0,xp,9);file_var(0,waveN);file_var(0,waveRate);
   waveN=clamp(floor(waveN),0,980000);
   waveN ? file_mem(0,wave,waveN);
-) : (ex_defaults(xp);xp[8]=waveN=0;);
+) : (memset(xp,0,9);waveN=0;);
+// Old extracted-source states fall back to ordinary external audio.
+xp[8]==1 ? xp[8]=0;
 
 selectionVersion=1;file_var(0,selectionVersion);
 selectionVersion==1 ? file_mem(0,flags,384) : memset(flags,0,384);
@@ -2874,7 +2025,7 @@ mxVersion=pdReading ? 0 : 1;
 file_var(0,mxVersion);
 mxVersion==1 ? file_mem(0,mxCfg,13*mxStride);
 // Append paths without changing the old project or legacy slot format.
-pdReading ? (strcpy(#pdWav,"");strcpy(#pdFileName,"");pdNeuExportRun && gmem[65538]==pdNeuExportToken && gmem[65536]==-1 ? gmem[65536]=0;pdNeuExportRun=0;pfToken=0;);
+pdReading ? (strcpy(#pdWav,"");strcpy(#pdFileName,"");pfToken=0;);
 pfVersion=pdReading ? 0 : 1;
 (!pdReading || file_avail(0)>0) ? file_var(0,pfVersion);
 pfVersion==1 ? (file_string(0,#pdWav);file_string(0,#pdFileName););
@@ -2904,64 +2055,7 @@ file_avail(0)>0 || !pdReading ? file_var(0,acVersion);
 acVersion==1 ? (file_var(0,acEnabled);file_mem(0,acMeta,2*acMetaStride);file_mem(0,acBank,2*acStride);) : (acEnabled=1;memset(acMeta,0,2*acMetaStride););
 memset(acSlew,0,2*acMax);
 // Diagnostic audio is transient; recall the analysis but re-import for A/B listening.
-file_avail(0)>=0 ? (memset(diagInfo,0,8);memset(rcInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
-// Excitation snapshots survive project recall independently of transient diagnostics.
-pdReading ? (
-  pdExcSource=pdExcKind=pdExcN=pdExcMode=pdExcTrack=0;
-  pdExcRate=pdExcGain=pdExcBlend=pdExcPeak=1;pdExcSR=0;pdExcResult=0;pdExcModel=0;
-);
-pdExcVersion=pdReading ? 0 : 1;
-(!pdReading || file_avail(0)>0) ? file_var(0,pdExcVersion);
-pdExcVersion==1 ? (
-  file_var(0,pdExcSource);file_var(0,pdExcKind);file_var(0,pdExcMode);file_var(0,pdExcTrack);
-  file_var(0,pdExcRate);file_var(0,pdExcGain);file_var(0,pdExcBlend);
-  file_var(0,pdExcSR);file_var(0,pdExcPeak);file_var(0,pdExcN);
-  pdExcN=clamp(floor(pdExcN),0,pdExcCap);
-  pdExcN ? file_mem(0,pdExcBuf,2*pdExcN);
-);
-pdExcSource=clamp(floor(pdExcSource),0,3);pdExcKind=clamp(floor(pdExcKind),0,3);
-pdExcMode=clamp(floor(pdExcMode),0,2);pdExcTrack=!!pdExcTrack;
-pdExcRate=clamp(pdExcRate,0.25,4);pdExcGain=clamp(pdExcGain,0,4);pdExcBlend=clamp(pdExcBlend,0,1);
-pdExcN<2 || pdExcSR<8000 || pdExcSR>192000 || pdExcPeak<=0 ? (pdExcSource=pdExcKind=pdExcN=0;);
-// Model cache is deterministic from the snapshot; rebuild on recall.
-pdRemVersion=pdReading ? 0 : 1;
-(!pdReading || file_avail(0)>0) ? file_var(0,pdRemVersion);
-pdRemVersion==1 ? file_var(0,pdExcModel);
-pdExcModel=clamp(floor(pdExcModel+0.5),0,4);
-pdReading ? (
-  pdExcN>1 ? pdRemGain() : pdExcScale=1;
-  pdRemReset();
-);
-// Fit result persists with the captured excitation; spectral scratch does not.
-pdReading ? (
-  pdFitInvalidate();pdFitNote=60;pdFitAuto=1;
-  pdFitT60=2;pdFitLoss=0.096;pdFitDisp=pdFitTune=pdFitBridge=0;pdFitBefore=pdFitAfter=pdFitF0=0;
-);
-pdFitVersion=pdReading ? 0 : 1;
-(!pdReading || file_avail(0)>0) ? file_var(0,pdFitVersion);
-pdFitVersion==1 ? (
-  file_var(0,pdFitValid);file_var(0,pdFitUse);file_var(0,pdFitNote);file_var(0,pdFitAuto);
-  file_var(0,pdFitT60);file_var(0,pdFitLoss);file_var(0,pdFitDisp);file_var(0,pdFitTune);file_var(0,pdFitBridge);
-  file_var(0,pdFitBefore);file_var(0,pdFitAfter);file_var(0,pdFitF0);
-);
-pdFitValid=!!pdFitValid && pdExcN>1 && pdExcKind>=1 && pdExcKind<=2;
-pdFitUse=!!pdFitUse && pdFitValid;pdFitAuto=!!pdFitAuto;
-pdFitNote=clamp(floor(pdFitNote+0.5),24,96);
-pdFitT60=pdFitBound(0,pdFitT60);pdFitLoss=pdFitBound(1,pdFitLoss);
-pdFitDisp=pdFitBound(2,pdFitDisp);pdFitTune=pdFitBound(3,pdFitTune);pdFitBridge=pdFitBound(4,pdFitBridge);
-pdFitRun=pdFitRequest=0;pdFitStatus=pdFitValid ? 2 : 0;
-pdReading ? (pdCleanDefaults();pdCleanMode=1;pdFitVoice=0;);
-pdCleanVersion=pdReading ? 0 : 2;
-(!pdReading || file_avail(0)>0) ? file_var(0,pdCleanVersion);
-pdCleanVersion>=1 ? (file_var(0,pdCleanMode);file_mem(0,pdClean,7););
-pdCleanVersion>=2 ? file_var(0,pdFitVoice);
-pdFitVoice=!!pdFitVoice;
-pdCleanMode=!!pdCleanMode;
-pdClean[]=clamp(pdClean[],0.05,8);pdClean[1]=clamp(pdClean[1],0,0.24);
-pdClean[2]=clamp(pdClean[2],0.02,8);pdClean[3]=clamp(pdClean[3],0,0.5);
-pdClean[4]=clamp(pdClean[4],1,48);pdClean[5]=clamp(pdClean[5],0,0.08);
-pdClean[6]=clamp(pdClean[6],0.001,0.1);
-pdExcRevision+=1;
+file_avail(0)>=0 ? (memset(diagInfo,0,8);diagAt=0;slider60>2 ? slider60=0;);
 @slider
 showControls();
 runControlAction();
@@ -2972,8 +2066,7 @@ slider2!=0 ? runControlAction();
 // Switching MIDI play off clears held notes, sustain and controller state once.
 routeMidiPrev && !routeMidi ? (panic();pluckNow=0;);
 routeMidiPrev=routeMidi;
-pdSmooth=1-exp(-300/srate);pdHP=1-exp(-125/srate);pdExcHP=exp(-2*$pi*20/srate);
-pdCleanActive=pdCleanOn();pdCleanColor=1-exp(-2*$pi*6000/srate);
+pdSmooth=1-exp(-300/srate);pdHP=1-exp(-125/srate);
 pdRatio=pd[10]*2^(pd[9]/1200);
 pdColor=1-exp(-2*$pi*(250*40^pd[18])/srate);
 pdLoss=0.24*(1-pd[18]);
@@ -3004,16 +2097,6 @@ pendingDrop ? (
   startanalysis(file_open(#droppedPath));
   pendingDrop=0;
 );
-pdExcRequest ? pdExcDispatch();
-pdNeuExportRun ? pdNeuExportStep();
-pdFitRequest ? pdFitStart();
-pdFitRun && (busy || pendingDrop || pdExcSource!=pdFitSide+1 || diagInfo[4*pdFitSide]!=pdExcN) ? (
-  pdFitRun=0;pdFitStatus=-2;
-);
-pdFitRun ? pdFitStep();
-!busy && pdExcModel && pdRemDone<pdRemRows ? (
-  pdRemStep();pdRemDone==pdRemRows ? pdExcRevision+=1;
-);
 busy ? analyze();
 step=0;
 playing=play_state==1 || play_state==5;
@@ -3023,30 +2106,6 @@ prevCC!=slider52 ? ccval=0;
 prevCC=slider52; prevEnable=slider47; prevChannel=slider48;
 playing && !wasplaying ? waveAt=0;
 wasplaying=playing;
-linkid=floor(slider59/2);busptr=512*linkid;
-busptr!=priorBus ? (age=srate;lastPulse=gmem[busptr];priorBus=busptr;);
-busptr && lastPulse!=gmem[busptr] ? (age=0;lastPulse=gmem[busptr];) : age+=samplesblock;
-linked=busptr && age<srate*0.25;
-linked && !wasLinked ? (
-  xi=0;loop(8,xp[xi]=gmem[busptr+16+xi];xi+=1;);
-);
-wasLinked=linked;
-ex_prepare(xp);
-xi=0;loop(8,
-  xbank=bframes && cfg[xi*16+10]>0.5;
-  xhz=voices[(xi+64*xbank)*48+9];
-  ex_tune(xi,xhz,xp[2]);
-  busptr ? gmem[busptr+48+xi]=cfg[xi*16+12+xbank]>0 ? xhz : 0;
-  xi+=1;
-);
-busptr ? (
-  gmem[busptr+2]+=1;
-  linked && sendSettings ? (
-    xi=0;loop(8,gmem[busptr+32+xi]=xp[xi];xi+=1;);
-    gmem[busptr+1]+=1;
-  );
-);
-sendSettings=0;
 // Relay every message immediately. Queue only performance controls.
 readEvent=writeEvent=events;
 overflow=0;
@@ -3141,7 +2200,7 @@ function readmap(ptr,n,at,maximum,index,dest) local(u,w,frac,h)(
 function mxEligible(p)(p[11]>0 && (p[42]==0 || p[42]==4););
 function mxBuild() local(k,key,a,b,p,q,r,angle)(
   mxN=k=0;
-  !pdCleanOn() && mxCfg[2]>0 ? loop(min(128,max(0,mxCfg[3])),
+  mxCfg[2]>0 ? loop(min(128,max(0,mxCfg[3])),
     key=mxCfg[4+2*k];a=floor(key/128);b=key%128;
     a>=0 && a<b && (b<64 || bframes) ? (
       p=mxMap[a];q=mxMap[b];
@@ -3226,7 +2285,7 @@ function exchange(p,q) local(j,tmp)(
 // Stop DSP at the next sample, keeping import, editor and MIDI thru active.
 killPending ? (
   memset(voices,0,6144);memset(8000,0,128);
-  panic();ex_reset();response=envelope=liveCount=toneMix=listenMix=0;
+  panic();response=envelope=liveCount=toneMix=listenMix=0;
   waveAt=0;resumeGain=0;step=0;killPending=0;
 );
 mutedAll ? (
@@ -3321,7 +2380,7 @@ step<=0 ? (
       skipped=flags[i] || flags[128+i];
     );
     sxTrying && trial==i+1 && bank==previewSide && sxTryMidi && sxTryValid ? (
-      ma[]=440*2^((sxTryNote+pdWheel*(pdCleanOn() ? pdClean[4] : pd[17])-69)/12);
+      ma[]=440*2^((sxTryNote+pdWheel*pd[17]-69)/12);
       sxTrialBase=ma[];ma[1]=1;ma[2]=ma[4]=0;ma[3]=-18; // headroom for exact pitch alignment
       fixed=1;skipped=0;
     );
@@ -3335,7 +2394,7 @@ step<=0 ? (
       hz>srate*0.46 || hz<12 ? amp=0;
       hz=clamp(hz,12,srate*0.46);
       measuredQ=ma[5]>0 ? ma[5] : aq[64*bank+(bank ? bi : i)];
-       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(pdCleanOn() || fitBank[fitStride*bank] ? 1 : (1+7*pd[15])/2.75) : slider12*(pdCleanOn() ? 1 : 1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
+       qq=clamp((measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice) ? measuredQ*slider12/60*(fitBank[fitStride*bank] ? 1 : (1+7*pd[15])/2.75) : slider12*(1+7*pd[15]))*c[3]*2^(qEdit+ccval*slider55+response*slider46),1,4000);
       fb=clamp(body[1]+c[15],0,0.985);
       qq*=2^(4*c[15]);
       calMode=measuredQ>0 && !(sxTrying && sxTryMidi && tryVoice);
@@ -3413,14 +2472,11 @@ step-=1; blockoff+=1; elapsed+=1/srate;
 exc=noise*(rand(2.0)-1);
 // Karplus-Strong loop. Fill one period, then dissipate high frequencies.
 mxNext=0;
-pdCleanActive=pdCleanOn();
-pdCleanActive ? pdFreeze=0;
-pdFitActive=pdFitValid && pdFitUse && pdExcSource>0 && pdFitVoice==pdCleanActive;
-mxReturn+=pdSmooth*((pdFitActive ? pdFitBridge : pdCleanActive ? pdClean[5] : 0.08*mxCfg[])*routeStrexBody-mxReturn);
-mxSym+=pdSmooth*((pdCleanActive ? 0 : 0.07*mxCfg[1])-mxSym);
+mxReturn+=pdSmooth*(0.08*mxCfg[]*routeStrexBody-mxReturn);
+mxSym+=pdSmooth*(0.07*mxCfg[1]-mxSym);
 padL=padR=pdCount=pdHeld=pdIdx=0;
 pdExpression+=pdSmooth*(pdTarget-pdExpression);
-pdBend+=pdSmooth*(pdWheel*(pdCleanOn() ? pdClean[4] : pd[17])-pdBend);
+pdBend+=pdSmooth*(pdWheel*pd[17]-pdBend);
 loop(8,
   pdPtr=pv+64*pdIdx;
   pdPtr[] ? (
@@ -3434,9 +2490,8 @@ sx_gate=pdHeld>0;
 pdTick=(pdTick+1)&31;pdWrite=(pdWrite+1)&16383;
 pdClock+=1/srate;
 pdCarryL*=1-pdSmooth;pdCarryR*=1-pdSmooth;padL+=pdCarryL;padR+=pdCarryR;
-pdOutputLevel=pdCleanActive ? pdClean[3] : pd[19];
-padL*=pdOutputLevel*pdExpression;padR*=pdOutputLevel*pdExpression;
-pdCleanActive ? (spaceL=padL;spaceR=padR;) : pdSpace(padL,padR);
+padL*=pd[19]*pdExpression;padR*=pd[19]*pdExpression;
+pdSpace(padL,padR);
 padL=spaceL/sqrt(1+spaceL*spaceL);
 padR=spaceR/sqrt(1+spaceR*spaceR);
 pluck=0;
@@ -3446,12 +2501,10 @@ stringN>0 ? (
     pluck=body[7]*(stringbuf[stringPos]*(1-body[2]*0.5)+stringbuf[nextPos]*body[2]*0.5);
   stringbuf[stringPos]=pluck;stringPos=nextPos;pluck*=body[6]*0.2;
 );
-// The linked extractor is upstream. Never route its audio through shared RAM.
+// Ordinary external audio, optional WAV loop or internal pluck.
 rawFxL=spl0;rawFxR=spl1;
 xinL=routeFx ? rawFxL : 0;xinR=routeFx ? rawFxR : 0;
-xp[8]==1 && !linked ? (
-  ex_process(xp,xinL,xinR);xinL=exL;xinR=exR;
-) : xp[8]==2 ? (xinL=xinR=0;) :
+xp[8]==2 ? (xinL=xinR=0;) :
 xp[8]==3 ? (
   xinL=xinR=0;
   waveN>1 ? (
@@ -3478,7 +2531,7 @@ body[4]>0 ? (
   right/=sqrt(1+body[4]*100*right*right);
 );
 acN && !pdFreeze ? acRotate();
-mxN && !pdFreeze && !pdCleanActive ? mxRotate();
+mxN && !pdFreeze ? mxRotate();
 mxBodyLive=mxTap=0;
 outL=outR=toneSum=0;
 li=0; loop(liveCount,
@@ -3534,33 +2587,17 @@ sxDirect==2 ? (spl0=routeBoar ? sxBodyL : 0;spl1=routeBoar ? sxBodyR : 0;) : (
 );
 
 
-// Source / spectral projection / residual: matched gain, selected edit bank,
-// independent of wet/dry, MIDI, coupling, EQ and automatic normalization.
-diagMonitor=slider60>2 && !browser && !pdListening;
+// Audition the original source without processing.
+diagMonitor=slider60==3 && !browser && !pdListening;
 diagSide=editB && bframes ? 1 : 0;
-diagMode=slider60;
 diagMonitor && diagInfo[4*diagSide]>0 ? (
   diagN=diagInfo[4*diagSide];diagRate=diagInfo[4*diagSide+1];
   (!diagWas || diagSide!=diagLastSide || diagAt>=diagN) ? diagAt=0;
-  diagPtr=diagStore+4*diagCap*diagSide;
+  diagPtr=diagStore+2*diagCap*diagSide;
   diagI=floor(diagAt);diagJ=min(diagN-1,diagI+1);diagF=diagAt-diagI;
-  diagL=diagPtr[2*diagI]+diagF*(diagPtr[2*diagJ]-diagPtr[2*diagI]);
-  diagR=diagPtr[2*diagI+1]+diagF*(diagPtr[2*diagJ+1]-diagPtr[2*diagI+1]);
-  diagPtr+=2*diagCap;
-  diagPL=diagPtr[2*diagI]+diagF*(diagPtr[2*diagJ]-diagPtr[2*diagI]);
-  diagPR=diagPtr[2*diagI+1]+diagF*(diagPtr[2*diagJ+1]-diagPtr[2*diagI+1]);
-  diagIsRecon=rcInfo[4*diagSide]>0;
-  diagFade=(diagIsRecon ? rcInfo[4*diagSide+1] : 0.5)*clamp(min(diagAt,diagN-1-diagAt)/max(1,diagRate*0.005),0,1);
-  diagIsRecon ? (
-    diagPtr=rcStore+rcStride*diagSide;
-    diagRL=diagPtr[2*diagI]+diagF*(diagPtr[2*diagJ]-diagPtr[2*diagI]);
-    diagRR=diagPtr[2*diagI+1]+diagF*(diagPtr[2*diagJ+1]-diagPtr[2*diagI+1]);
-    spl0=diagFade*(diagMode==3 ? diagL : diagMode==4 ? diagPL : diagMode==5 ? diagRL : diagL-diagRL);
-    spl1=diagFade*(diagMode==3 ? diagR : diagMode==4 ? diagPR : diagMode==5 ? diagRR : diagR-diagRR);
-  ) : (
-    spl0=diagFade*(diagMode==3 ? diagL : diagMode==4 ? diagPL : diagL-diagPL);
-    spl1=diagFade*(diagMode==3 ? diagR : diagMode==4 ? diagPR : diagR-diagPR);
-  );
+  diagFade=0.5*clamp(min(diagAt,diagN-1-diagAt)/max(1,diagRate*0.005),0,1);
+  spl0=diagFade*(diagPtr[2*diagI]+diagF*(diagPtr[2*diagJ]-diagPtr[2*diagI]));
+  spl1=diagFade*(diagPtr[2*diagI+1]+diagF*(diagPtr[2*diagJ+1]-diagPtr[2*diagI+1]));
   diagAt+=diagRate/srate;
 ) : diagMonitor ? (spl0=spl1=0;);
 diagWas=diagMonitor;diagLastSide=diagSide;
@@ -3652,7 +2689,7 @@ function pointKey(k) local(n)(
   );
 );
 function pdSeedSlot(map,rows,side,idx) local(ptr,hz)(
-  hz=sxTryValid ? 440*2^((sxTryNote+pdWheel*(pdCleanOn() ? pdClean[4] : pd[17])-69)/12) : 440;
+  hz=sxTryValid ? 440*2^((sxTryNote+pdWheel*pd[17]-69)/12) : 440;
   ptr=map+idx*5;
   loop(rows,ptr[]=hz;ptr[1]=1;ptr+=320;);
   centers[64*side+idx]=hz;
@@ -3828,7 +2865,7 @@ function strip(id,x,y,w,title,ptr,loV,hiV) local(value)(
   ink(0.25,0.42,0.40);uiRect(x,y+21,w*(ptr[]-loV)/(hiV-loV),3);
   ink(0.86,0.88,0.88);sprintf(#caption,"%s  %.2f",title,ptr[]);label(x+5,y+4,#caption);
 );
-// File helper mailbox, isolated from the excitation buses (0..8703).
+// File helper mailbox.
 // Only the owning UI consumes the response. The helper performs disk I/O.
 function pfStatus(msg)(strcpy(#pfStatus,msg);pfStatusUntil=time_precise()+5;);
 function pfBasename(dst,src) local(i,j,ch)(
@@ -3839,16 +2876,14 @@ function pfReadPath(dst) local(i,n)(
   strcpy(dst,"");i=0;n=min(4095,max(0,floor(gmem[65536+6])));
   loop(n,str_setchar(dst,i,gmem[65536+512+i]);i+=1;);
 );
-function pfRequest(op) local(i,base,n,ptr)(
+function pfRequest(op) local(i,base)(
   base=65536;
   pfToken ? (
-    gmem[base+2]==pfToken && (gmem[base]==1 || gmem[base]==-1) ? (
+    gmem[base+2]==pfToken && gmem[base]==1 ? (
       // Cancel an unclaimed request by clicking the same field again.
-      pfOp==op ? (gmem[base]=0;pfToken=0;pdNeuExportRun=0;pfStatus("File request canceled");) : pfStatus("Another file request is open");
+      pfOp==op ? (gmem[base]=0;pfToken=0;pfStatus("File request canceled");) : pfStatus("Another file request is open");
     ) : pfStatus("File dialog open");
-  ) : gmem[base]!=0 ? pfStatus("Another file request is open") :
-  (op==4 || op==6) && (busy || pendingDrop || manualRequest || !diagInfo[4*editB] || !rcInfo[4*editB]) ?
-    pfStatus("Analyze with Body estimate first") : (
+  ) : gmem[base]!=0 ? pfStatus("Another file request is open") : (
     gmem[base+5]+=1;pfToken=gmem[base+5];pfOp=op;
     gmem[base+2]=pfToken;gmem[base+3]=op;gmem[base+4]=time_precise();
     op==1 ? (
@@ -3856,24 +2891,8 @@ function pfRequest(op) local(i,base,n,ptr)(
       gmem[base+36]=slider64;
       i=0;loop(260,gmem[base+37+i]=mxCfg[i];i+=1;);
     );
-    op==4 ? (
-      // Snapshot before publishing the request; subsequent bank edits cannot alter it.
-      n=floor(diagInfo[4*editB]);ptr=diagStore+4*diagCap*editB+2*diagCap;
-      gmem[base+8]=n;gmem[base+9]=diagInfo[4*editB+1];
-      i=0;loop(2*n,gmem[131072+i]=ptr[i];i+=1;);
-    );
-    gmem[base+6]=0;
-    op==6 ? (
-      pdNeuExportToken=pfToken;pdNeuExportSide=editB;pdNeuExportN=floor(diagInfo[4*editB]);
-      pdNeuExportSR=diagInfo[4*editB+1];pdNeuExportHop=max(256,ceil(pdNeuExportSR*0.01));
-      pdNeuExportSize=pdNeuExportSR<=48000 ? 2048 : pdNeuExportSR<=96000 ? 4096 : 8192;
-      pdNeuExportRows=ceil((pdNeuExportN-1)/pdNeuExportHop)+1;pdNeuExportDone=0;pdNeuExportAt=0;
-      gmem[base+8]=pdNeuExportN;gmem[base+9]=pdNeuExportSR;
-      gmem[base]=-1;pdNeuExportRun=1;pfStatus("Preparing neutral WAV...");
-    ) : (
-      gmem[base]=1;
-      pfStatus(pfHelperAlive ? "Opening file dialog..." : "Run BOAR + Strex Files.lua");
-    );
+    gmem[base+6]=0;gmem[base]=1;
+    pfStatus(pfHelperAlive ? "Opening file dialog..." : "Run BOAR + Strex Files.lua");
   );
 );
 function pfPoll() local(base,state,i)(
@@ -3889,9 +2908,6 @@ function pfPoll() local(base,state,i)(
       state>=3 ? (
         state==3 ? (
           pfReadPath(#pfPath);
-          pfOp==5 ? (strcpy(#pdExcPath,#pfPath);pdExcRequest=4;pfStatus("Loading Strex excitation...");) :
-          pfOp==6 ? pfStatus("Neutral excitation WAV saved") :
-          pfOp==4 ? pfStatus("Excitation WAV saved") :
           pfOp==3 ? (strcpy(#pdWav,#pfPath);sliderchange(-1);pfStatus("Source WAV selected");) : (
             pfOp==2 ? (
               i=0;loop(20,pd[i+1]=gmem[base+16+i];i+=1;);
@@ -3994,8 +3010,8 @@ function dropdownChevron(x,y)(
 );
 function ctrlChoice(id,x,y,w,title,last,def,choices) local(v,tx,tw)(
   tx=x+min(222,w*0.46);tw=x+w-tx;
-  v=id==359 ? floor(slider59/2) : slider(id);
-  gright && hit(x,y,w,21) ? (id==359 ? ctrlSet(59,2*def+(slider59&1)) : ctrlSet(id,def);v=def;);
+  v=slider(id);
+  gright && hit(x,y,w,21) ? (ctrlSet(id,def);v=def;);
   gpress && hit(tx,y,tw,21) ? (
     dropdownOpen(id,tx,y+21+uiOffset,tw,last,choices);gpress=0;
   );
@@ -4010,7 +3026,6 @@ function ctrlChoice(id,x,y,w,title,last,def,choices) local(v,tx,tw)(
 function ctrlItem(id,index) local(x,y,w,col,row)(
   col=floor(index/ctrlRows);row=index%ctrlRows;
   w=(gfx_w-20)/ctrlCols-6;x=10+col*(w+6);y=30+row*22;
-  id==359 ? ctrlChoice(id,x,y,w,"Extractor link",16,0,"Off|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16") :
   id==3 ? ctrlChoice(id,x,y,w,"Transport",3,0,"Free loop|Manual position|Project loop|Free ping-pong") :
   id==4 ? ctrlNum(id,x,y,w,"Position / offset (%)",0,100,0.01,0) :
   id==5 ? ctrlNum(id,x,y,w,"Rate",-4,4,0.001,0.08) :
@@ -4121,7 +3136,7 @@ impClick=impRight=meClick=0;
 meOpen ? (meClick=gpress;gpress=gright=gdrag=0;) :
 importOpen ? (impClick=gpress;impRight=gright;gpress=gright=gdrag=0;);
 !gdown ? (
-  gdrag>=800 || (gdrag>=401 && gdrag<=403) || (gdrag>=451 && gdrag<=461) ? sliderchange(-1);
+  gdrag>=800 || (gdrag>=401 && gdrag<=403) ? sliderchange(-1);
   gdrag=0;pdDrawing ? (pdDrawing=0;sliderchange(-1););
 );
 // Popups own their click; never pass it through to the editor or a slider.
@@ -4129,7 +3144,7 @@ ctrlMenu && (gpress || gright) ? (
   gpress && mouse_x>=ctrlMenuX && mouse_x<ctrlMenuX+ctrlMenuW*ctrlMenuCols &&
     mouse_y>=ctrlMenuY && mouse_y<ctrlMenuY+ctrlMenuRows*21 ? (
     ctrlPicked=floor((mouse_x-ctrlMenuX)/ctrlMenuW)*ctrlMenuRows+floor((mouse_y-ctrlMenuY)/21);
-    ctrlPicked<=ctrlMenuLast ? (ctrlMenu==300 ? selected=ctrlPicked*16+selected%16 : ctrlMenu==359 ? ctrlSet(59,2*ctrlPicked+(slider59&1)) : ctrlMenu==360 ? (pdExcModel=ctrlPicked;pdExcRevision+=1;sliderchange(-1);) : ctrlSet(ctrlMenu,ctrlPicked););
+    ctrlPicked<=ctrlMenuLast ? (ctrlMenu==300 ? selected=ctrlPicked*16+selected%16 : ctrlSet(ctrlMenu,ctrlPicked););
   );
   ctrlMenu=gpress=gright=gdrag=0;
 );
@@ -4187,7 +3202,7 @@ gpeak=editB ? bpeak : peak;
 gpos=cfg[selected*16+8+editB];
 sprintf(#info,"%s    %.2f s    %d frames    %.1f%%",editB ? "B" : (source ? "A" : "Demo"),editB ? bduration : duration,gcount,gpos*100);
 !editB && source==3 ? strcpy(#info,"A empty - drop WAV or open Tuning");
-busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : anStage==8 ? "Body motion" : anStage==9 ? "Checking WAV level" : anStage==10 ? "Inverse filtering" : anStage==11 ? "Reconstructing" : "Diagnostic",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : anStage==8 ? bmKey : anStage==9 ? anScan : anStage==10 ? max(0,diagFrame) : anStage==11 ? rcWrite : min(diagLen,max(0,anStage==2 ? diagFrame : diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : anStage==8 ? bmKeys : anStage==9 ? samples*channels : diagLen);
+busy ? sprintf(#info,"%s %d / %d",anStage==0 ? "Tracking" : anStage==1 || anStage==6 ? "Rendering map" : anStage==5 ? "Pole fitting" : anStage==7 ? "Response fitting" : anStage==8 ? "Body motion" : anStage==9 ? "Checking WAV level" : "Source audition",anStage<=1 || anStage==6 ? row : anStage==5 ? pencilSlot : anStage==7 ? fitIter : anStage==8 ? bmKey : anStage==9 ? anScan : min(diagLen,max(0,diagWrite)),anStage<=1 || anStage==6 ? count : anStage==5 ? 64 : anStage==7 ? 100 : anStage==8 ? bmKeys : anStage==9 ? samples*channels : diagLen);
 status==2 ? strcpy(#info,"Long WAV: imported first segment only");
 status==-1 ? strcpy(#info,"Choose a mono or stereo WAV in Data/BOAR");
 status==-2 ? strcpy(#info,"No confident resonances - previous map retained");
@@ -4427,7 +3442,7 @@ button(481,59,51,"Map",lane==3) ? lane=3;
 button(532,59,80,"Sequence",lane==4) ? lane=4;
 button(605,59,58,"Fade",lane==5) ? lane=5;
 button(665,59,60,"Body",lane==6) ? lane=6;
-button(727,59,88,"Excitation",lane==7) ? lane=7;
+button(727,59,88,"Input",lane==7) ? lane=7;
 lane!=3 && slider60 ? ctrlSet(60,0);
 gwidth=max(1,gfx_w-20); gh=max(10,uiH-329-(bframes ? 61 : 0));
 ink(0.125,0.15,0.18); uiRect(10,137,gwidth,gh);
@@ -4513,36 +3528,17 @@ lane==8 ? (
   ink(0.83,0.87,0.88);label(12,312,#bulkStatus);
 
 ) : lane==7 ? (
-  button(10,137,96,"External",xp[8]==0) ? xp[8]=0;
-  button(106,137,108,"Extract",xp[8]==1) ? xp[8]=1;
-  button(214,137,85,"String",xp[8]==2) ? (xp[8]=2;pluckNow=1;);
-  button(299,137,115,"Loop WAV",xp[8]==3) ? (xp[8]=3;waveAt=0;);
-  sprintf(#link,"Link %d  %s",linkid,linked ? "Extractor active" : "No signal from extractor");
-  label(420,141,#link);
-  button(10,164,72,"LPC",xp[]==0) ? xp[]=0;
-  button(82,164,96,"Whiten",xp[]==1) ? xp[]=1;
-  button(178,164,94,"Modal",xp[]==2) ? xp[]=2;
-  button(275,164,106,"Excitation",xp[5]==0) ? xp[5]=0;
-  button(381,164,84,"Original",xp[5]==1) ? xp[5]=1;
-  button(465,164,89,"Removed",xp[5]==2) ? xp[5]=2;
-  button(554,164,81,"Match",xp[7]) ? xp[7]=!xp[7];
-  button(635,164,81,"Pull",0) && linked ? (
-    gi=0;loop(8,xp[gi]=gmem[busptr+16+gi];gi+=1;);
-  );
-  button(716,164,91,"Apply",0) && linked ? sendSettings=1;
-  w3=(gfx_w-40)/3;
-  strip(30,10,192,w3,"Strength",xp+1,0,1);
-  strip(31,20+w3,192,w3,"Detail",xp+2,0,1);
-  strip(32,30+2*w3,192,w3,"Preserve attacks",xp+3,0,1);
-  strip(33,10,220,w3,"Texture",xp+4,0,1);
-  strip(34,20+w3,220,w3,"Trim dB",xp+6,-36,18);
-  button(30+2*w3,220,w3,"Clear WAV",0) ? (waveN=0;xp[8]=0;xerror=0;);
+  button(10,137,106,"External",xp[8]==0) ? xp[8]=0;
+  button(120,137,100,"String",xp[8]==2) ? (xp[8]=2;pluckNow=1;);
+  button(224,137,115,"Loop WAV",xp[8]==3) ? (xp[8]=3;waveAt=0;);
+  button(343,137,115,"Clear WAV",0) ? (waveN=0;xp[8]=0;xerror=0;);
+  label(10,190,"External audio, internal string or a user-supplied looping WAV.");
   ink(0.44,0.68,0.63);
   gi=0;loop(256,
     gx=10+gi*(gfx_w-20)/256;gy=min(1,trace[(traceIndex+gi)%256])*30;
     uiLine(gx,283-gy,gx,283+gy,1);gi+=1;
   );
-  label(10,321,xerror==1 ? "Could not open mono/stereo WAV" : xerror==2 ? "WAV truncated at 980000 frames" : xerror==3 ? "Finish map analysis before dropping a WAV" : "Drop one excitation WAV here. Use External after a sampler. Set Dry 100%, Wet 0% for source.");
+  label(10,321,xerror==1 ? "Could not open mono/stereo WAV" : xerror==2 ? "WAV truncated at 980000 frames" : xerror==3 ? "Finish map analysis before dropping a WAV" : "Drop a WAV here to loop it. Use External after a sampler.");
 ) : lane==6 ? (
   bwg=(gfx_w-100)/5;
   ink(0.86,0.88,0.88);label(10,141,"Bank");
@@ -4569,22 +3565,16 @@ lane==8 ? (
   label(375,284,"MIDI string requires MIDI control On");
 ) : lane==3 ? (
   // One listening selector. Import choices are kept out of the map.
-  strcpy(#mapListenOptions,beBank[8*editB] ?
-    "Live resonators|Map tones|Live + map tones|Source WAV|Excitation estimate|Reconstructed WAV|Reconstruction error" :
-    "Live resonators|Map tones|Live + map tones|Source WAV|Captured spectrum|Residual");
-  !beBank[8*editB] && slider60>5 ? ctrlSet(60,5);
+  strcpy(#mapListenOptions,"Live resonators|Map tones|Live + map tones|Source WAV");
+  slider60>3 ? ctrlSet(60,0);
   ctrlCaption(#mapListenValue,#mapListenOptions,slider60);
   ink(0.78,0.81,0.82);label(14,141,"Listen");
   gListenW=min(235,max(100,gwidth-80));
   button(72,137,gListenW,#mapListenValue,ctrlMenu==60) ? (
-    dropdownOpen(60,72,160+uiOffset,gListenW,beBank[8*editB] ? 6 : 5,#mapListenOptions);gpress=0;
+    dropdownOpen(60,72,160+uiOffset,gListenW,3,#mapListenOptions);gpress=0;
   );
   ink(0.43,0.65,0.61);dropdownChevron(72+gListenW-14,148);
   ink(0.56,0.63,0.66);label(72+gListenW+8,141,slider60>2 ? "Source diagnostic" : "Resonator playback");
-  diagInfo[4*editB]>0 && rcInfo[4*editB] && !busy ? (
-    button(gfx_w-288,137,136,"Save raw WAV",pfToken && pfOp==4) ? (pfRequest(4);gpress=0;);
-    button(gfx_w-148,137,138,pdNeuExportRun ? "Preparing..." : "Save neutral WAV",pfToken && pfOp==6) ? (pfRequest(6);gpress=0;);
-  ) : (ink(0.49,0.55,0.57);label(gfx_w-184,141,"Body estimate to export"););
   gPlotTop=165;gPlotH=max(1,gh-28);
   gfFit=fitBank+fitStride*editB;
   gfFit[] ? (
@@ -4661,11 +3651,9 @@ lane==8 ? (
     beBank[8*editB+6] ? sprintf(#diagText,"Spectral fallback (no reliable pitch lattice) / %.2f dB fit RMS",gfFit[4]) :
     gMotion[0]>=2 ? sprintf(#diagText,"Motion %d/%d keys / poles %d / coupled %d / %.2f dB RMS",gMotion[1],gMotion[],gMotion[4],acMeta[acMetaStride*editB+1],gMotion[3]) :
     sprintf(#diagText,"Reference fit RMS %.2f dB (initial %.2f dB) / %d pitches / %.0f-%.0f Hz F0",gfFit[4],gfFit[5],beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4]);
-    rcInfo[4*editB] && diagInfo[4*editB]>0 ? sprintf(#diagText,"Reconstruction error %.1f dB rel. / Excitation RMS %+.1f dB / %d coupled keys%s",rcInfo[4*editB+2],rcInfo[4*editB+3],acMeta[acMetaStride*editB+1],diagInfo[4*editB+3] ? " / partial" : "");
     label(10,gh+161,#diagText);
   ) : diagInfo[4*editB]>0 ? (
-    beBank[8*editB] ? sprintf(#diagText,"Body estimate: %d pitch bins, %.0f-%.0f Hz F0 / %d voiced observations",beBank[8*editB+2],beBank[8*editB+3],beBank[8*editB+4],beBank[8*editB+1]) :
-    sprintf(#diagText,"Tonal residual %.1f dB  /  %.2f s%s  /  Map audition",diagInfo[4*editB+2],diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
+    sprintf(#diagText,"Source audition %.2f s%s",diagInfo[4*editB]/diagInfo[4*editB+1],diagInfo[4*editB+3] ? " (first segment)" : "");
     label(10,gh+161,#diagText);
   ) : label(10,gh+161,status==-3 ? "No usable body-band energy; previous map retained." : "Import a WAV to enable source diagnostics.");
 ) : (
@@ -4778,82 +3766,15 @@ button(70,sxY+2,178,#pdTitle,pdMenu) ? (
 ink(0.43,0.65,0.61);dropdownChevron(233,sxY+13);
 button(248,sxY+2,76,"Load file",pfToken && pfOp==2) ? pfRequest(2);
 button(324,sxY+2,76,"Save file",pfToken && pfOp==1) ? pfRequest(1);
-pdExcSource>0 ? (
-  button(400,sxY+2,110,pdCleanMode ? "Voice: Clean" : "Voice: Pads",pdCleanMode) ? (
-    pdCleanMode=!pdCleanMode;pdFitRun=0;pdFreeze=0;sliderchange(-1);
-  );
-) : button(400,sxY+2,110,"Freeze tail",pdFreeze) ? pdFreeze=!pdFreeze;
-button(510,sxY+2,55,"Amp",pdPage==0) ? pdPage=0;
-button(565,sxY+2,70,"Strings",pdPage==1) ? pdPage=1;
-button(635,sxY+2,66,"Excite",pdPage==3) ? pdPage=3;
+button(400,sxY+2,110,"Freeze tail",pdFreeze) ? pdFreeze=!pdFreeze;
+button(510,sxY+2,92,"Amp",pdPage==0) ? pdPage=0;
+button(602,sxY+2,99,"Strings",pdPage==1) ? pdPage=1;
 button(701,sxY+2,107,mxOpen ? "Back to edit" : "Matrix",mxOpen) ? (
   mxOpen=!mxOpen;
   mxOpen && !mxVisited ? (mxSource=editB ? 64+partner(selected) : selected;mxTarget=editB;mxVisited=1;);
   mxConfirm=mxPick=pointFocus=0;
 );
-pdPage==3 ? (
-  button(10,sxY+31,108,"Procedural",pdExcSource==0) ? pdExcRequest=1;
-  button(118,sxY+31,100,"Bank A",pdExcSource==1) ? pdExcRequest=2;
-  button(218,sxY+31,100,"Bank B",pdExcSource==2) ? pdExcRequest=3;
-  button(318,sxY+31,126,"Load WAV...",pdExcSource==3 || (pfToken && pfOp==5)) ? pfRequest(5);
-  ink(0.60,0.68,0.69);
-  pdExcSource && pdExcN>1 ? sprintf(#pdExcInfo,"%.2f s  /  %d Hz  /  %s",pdExcN/pdExcSR,pdExcSR,pdExcResult==2 ? "partial" : "snapshot") :
-    strcpy(#pdExcInfo,"Procedural string drive");
-  label(450,sxY+35,#pdExcInfo);
-  ctrlCaption(#pdExcModelName,"Original|Remodeled|Neutral|MIDI cycle|Hybrid",pdExcModel);
-  sprintf(#pdExcModelText,"Model: %s",#pdExcModelName);
-  button(650,sxY+31,155,#pdExcModelText,ctrlMenu==360) ? (
-    dropdownOpen(360,650,sxY+54+uiOffset,155,4,"Original|Remodeled|Neutral|MIDI cycle|Hybrid");gpress=0;
-  );
-  ink(0.43,0.65,0.61);dropdownChevron(791,sxY+42);
-  button(10,sxY+60,97,"One-shot",pdExcMode==0) ? (pdExcMode=0;sliderchange(-1););
-  button(107,sxY+60,97,"Sustain",pdExcMode==1) ? (pdExcMode=1;sliderchange(-1););
-  button(204,sxY+60,97,"Loop",pdExcMode==2) ? (pdExcMode=2;sliderchange(-1););
-  // Numeric controls use a small reserved local scratch block for the standard strips.
-  pdExcUI=9175800;pdExcUI[]=pdExcBlend;pdExcUI[1]=pdExcRate;pdExcUI[2]=pdExcGain;
-  strip(451,310,sxY+60,245,"Blend",pdExcUI,0,1);
-  strip(452,560,sxY+60,245,"Drive gain",pdExcUI+2,0,4);
-  strip(453,10,sxY+89,245,"Rate x",pdExcUI+1,0.25,4);
-  pdExcModel<2 ? (
-    button(260,sxY+89,145,pdExcTrack ? "Pitch-relative" : "Fixed rate",pdExcTrack) ? (pdExcTrack=!pdExcTrack;sliderchange(-1););
-  ) : (
-    ink(0.60,0.68,0.69);label(260,sxY+94,pdExcModel==2 ? "Pitch neutral" : "MIDI sets pitch");
-  );
-  pdExcBlend=pdExcUI[];pdExcRate=pdExcUI[1];pdExcGain=pdExcUI[2];
-  ink(0.60,0.68,0.69);
-  label(415,sxY+94,pdExcResult==-4 ? "Analyze bank first" :
-    pdExcResult==-3 ? "Finish analysis first" : pdExcResult==-2 ? "Excitation is silent" :
-    pdExcResult==-1 ? "Could not read WAV" : pdExcModel && pdRemDone<pdRemRows ? "Analyzing excitation..." :
-    pdExcModel==2 ? "Broadband neutral texture" : pdExcModel==3 ? "MIDI harmonic cycle" :
-    pdExcModel==4 ? "MIDI cycle + neutral noise" : pdExcModel==1 && pdRemRows>0 ? "Remodeled: tonal + noise" : "Direct string drive");
-  button(650,sxY+89,155,"Fit string / body...",pdFitActive) ? pdPage=4;
-) : pdPage==4 ? (
-  button(10,sxY+31,105,"Back to Excite",0) ? pdPage=3;
-  button(120,sxY+31,130,pdFitRun ? "Cancel fit" : "Fit from bank",pdFitRun) ? (
-    pdFitRun ? (pdFitRun=0;pdFitStatus=0;) : pdFitRequest=1;
-  );
-  button(255,sxY+31,130,pdFitValid && pdFitVoice!=pdCleanOn() ? "Refit for voice" : pdFitUse ? "Fitted: ON" : "Fitted: OFF",pdFitActive) ? (
-    pdFitValid && pdFitVoice==pdCleanOn() ? (pdFitUse=!pdFitUse;sliderchange(-1););
-  );
-  button(390,sxY+31,120,pdFitAuto ? "Auto F0" : "Manual F0",pdFitAuto) ? (pdFitAuto=!pdFitAuto;sliderchange(-1););
-  pdFitUI=9175810;pdFitUI[]=pdFitNote;
-  strip(454,515,sxY+31,290,"Ref MIDI note",pdFitUI,24,96);
-  pdFitNote=floor(pdFitUI[]+0.5);
-  ink(0.73,0.79,0.80);
-  sprintf(#pdFitLine,"Reference %.1f Hz  |  T60 %.2f s  |  Loss %.3f  |  Dispersion %.3f  |  Tune %+.1f ct  |  Bridge %.1f%%",
-    pdFitRun ? pdFitTrialF0 : pdFitF0,pdFitT60,pdFitLoss,pdFitDisp,pdFitTune,100*pdFitBridge);
-  label(10,sxY+65,#pdFitLine);
-  pdFitRun==1 ? sprintf(#pdFitMsg,"Analyzing reference %d / %d",pdFitFrame,pdFitFrames) :
-  pdFitRun==2 ? sprintf(#pdFitMsg,"Fitting string and bridge %d / 60",pdFitIter*10+pdFitDim*2+pdFitSign) :
-  pdFitStatus==2 && pdFitVoice!=pdCleanOn() ? strcpy(#pdFitMsg,"Fit belongs to the other voice profile. Refit to use it here.") :
-  pdFitStatus==2 ? sprintf(#pdFitMsg,"Spectral fit RMS: %.2f -> %.2f dB (level-independent)",pdFitBefore,pdFitAfter) :
-  pdFitStatus==-1 ? strcpy(#pdFitMsg,"Capture a bank's Body estimate excitation first (not a standalone WAV).") :
-  pdFitStatus==-2 ? strcpy(#pdFitMsg,"Reference changed; recapture the bank before fitting.") :
-  pdFitStatus==-3 ? strcpy(#pdFitMsg,"Insufficient coherent spectral evidence.") :
-  pdFitStatus==-4 ? sprintf(#pdFitMsg,"No meaningful improvement (%.2f -> %.2f dB); prior settings retained.",pdFitTrialBefore,pdFitTrialAfter) :
-  strcpy(#pdFitMsg,"Use a steady single-note sample; adjust reference note for unpitched / ambiguous material.");
-  label(10,sxY+94,#pdFitMsg);
-) : pdPage==2 ? (
+pdPage==2 ? (
   button(10,sxY+31,sxW,routeMidi ? "MIDI play: ON" : "MIDI play: OFF",routeMidi) ? (routeMidi=!routeMidi;sliderchange(-1););
   button(10+sxW,sxY+31,sxW,routeMidiThru ? "MIDI thru: ON" : "MIDI thru: OFF",routeMidiThru) ? (routeMidiThru=!routeMidiThru;sliderchange(-1););
   button(10+2*sxW,sxY+31,sxW,routeFx ? "FX to BOAR: ON" : "FX to BOAR: OFF",routeFx) ? (routeFx=!routeFx;sliderchange(-1););
@@ -4862,17 +3783,6 @@ pdPage==3 ? (
   button(10+sxW,sxY+60,sxW,routeStrexBody ? "Strex to BOAR: ON" : "Strex to BOAR: OFF",routeStrexBody) ? (routeStrexBody=!routeStrexBody;sliderchange(-1););
   button(10+2*sxW,sxY+60,sxW,routeBoar ? "BOAR wet: ON" : "BOAR wet: OFF",routeBoar) ? (routeBoar=!routeBoar;sliderchange(-1););
   ink(0.69,0.74,0.76);label(10,sxY+92,"Dry controls FX thru and Strex direct; Wet controls BOAR. Routes save with the project.");
-) : pdCleanOn() ? (
-  ink(0.73,0.79,0.80);label(10,sxY+35,"Clean instrument profile (independent of Pads presets)");
-  button(650,sxY+31,155,"Reset clean voice",0) ? (pdCleanDefaults();sliderchange(-1););
-  strip(455,10,sxY+60,sxW-4,"Attack s",pdClean+6,0.001,0.1);
-  strip(456,10+sxW,sxY+60,sxW-4,"Release s",pdClean+2,0.02,8);
-  strip(457,10+2*sxW,sxY+60,sxW-4,"Level",pdClean+3,0,0.5);
-  strip(458,10+3*sxW,sxY+60,sxW-4,"Bend st",pdClean+4,1,48);
-  strip(459,10,sxY+89,sxW-4,"String T60 s",pdClean,0.05,8);
-  strip(460,10+sxW,sxY+89,sxW-4,"Loop loss",pdClean+1,0,0.24);
-  strip(461,10+2*sxW,sxY+89,sxW-4,"Bridge return",pdClean+5,0,0.08);
-  ink(0.69,0.74,0.76);label(10+3*sxW,sxY+94,pdFitActive ? "Fit overrides T60/loss/bridge" : "No Pads effects");
 ) : pdPage==0 ? (
 strip(131,10+0*sxW,sxY+31,sxW-4,"Amp A s",pd+1,0.01,8);
 strip(132,10+1*sxW,sxY+31,sxW-4,"Amp D s",pd+2,0.01,8);
@@ -4962,7 +3872,6 @@ ctrlPanelH ? (
     ctrlItem(27,8);
     ctrlItem(61,9);
     ctrlItem(62,10);
-    ctrlItem(359,11);
   ) :
   slider37==1 ? (
     ctrlItem(9,0);
@@ -5028,7 +3937,7 @@ ctrlMenu ? (
   ctrlOption=0;loop(ctrlMenuLast+1,
     ctrlOX=ctrlMenuX+floor(ctrlOption/ctrlMenuRows)*ctrlMenuW;
     ctrlOY=ctrlMenuY+(ctrlOption%ctrlMenuRows)*21;
-    ctrlOption==(ctrlMenu==300 ? floor(selected/16) : ctrlMenu==359 ? floor(slider59/2) : ctrlMenu==360 ? pdExcModel : slider(ctrlMenu)) ? ink(0.22,0.37,0.35) :
+    ctrlOption==(ctrlMenu==300 ? floor(selected/16) : slider(ctrlMenu)) ? ink(0.22,0.37,0.35) :
       hit(ctrlOX,ctrlOY,ctrlMenuW,21) ? ink(0.19,0.25,0.28) : ink(0.17,0.21,0.25);
     uiRect(ctrlOX,ctrlOY,ctrlMenuW-1,20);
     ctrlCaption(#ctrlOptionText,#ctrlOptions,ctrlOption);
@@ -5052,8 +3961,8 @@ importOpen ? (
     strlen(#impFile) ? #impFile : slider1>0 ? "Legacy source" : "Choose WAV...");
   button(ix+92,iy+38,iw-106,#impFileText,pfToken && pfOp==3) ? (pfRequest(3);gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+74,"Bank");
-  button(ix+92,iy+69,80,"A",!(slider59&1)) ? (ctrlSet(59,2*floor(slider59/2));gpress=0;);
-  button(ix+176,iy+69,80,"B",slider59&1) ? (ctrlSet(59,2*floor(slider59/2)+1);gpress=0;);
+  button(ix+92,iy+69,80,"A",!(slider59&1)) ? (ctrlSet(59,0);gpress=0;);
+  button(ix+176,iy+69,80,"B",slider59&1) ? (ctrlSet(59,1);gpress=0;);
   ink(0.58,0.65,0.67);label(ix+265,iy+74,"Replaces selected bank");
   ink(0.78,0.81,0.82);label(ix+14,iy+106,"Method");
   // One list, visible in full: no nested dropdown and no hidden fifth option.
