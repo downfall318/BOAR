@@ -305,7 +305,7 @@ function pdExcRead(at,ch) local(i,j,f)(
   pdExcBuf[2*i+ch]+f*(pdExcBuf[2*j+ch]-pdExcBuf[2*i+ch]);
 );
 // Each note owns a playhead and a DC-blocker. No sampled audio goes directly to output.
-function pdExcVoice(p) local(at,n,fade,repeatNow,fr,l,r,w,other,inc,hp,edge)(
+function pdExcVoice(p) local(at,n,fade,repeatNow,l,r,w,other,inc,edge)(
   pdExcL=pdExcR=l=r=0;
   p[49]!=pdExcRevision ? (
     p[48]=p[50]=p[51]=p[52]=p[53]=0;p[49]=pdExcRevision;
@@ -328,8 +328,7 @@ function pdExcVoice(p) local(at,n,fade,repeatNow,fr,l,r,w,other,inc,hp,edge)(
       p[48]=at;
     );
     // Keep static offsets out of high-feedback delay loops.
-    hp=exp(-2*$pi*20/srate);
-    p[52]=l-p[50]+hp*p[52];p[53]=r-p[51]+hp*p[53];
+    p[52]=l-p[50]+pdExcHP*p[52];p[53]=r-p[51]+pdExcHP*p[53];
     p[50]=l;p[51]=r;
     pdExcL=max(-1,min(1,p[52]));pdExcR=max(-1,min(1,p[53]));
   );
@@ -378,7 +377,7 @@ function pdEnv(t,a,d,h)(
 );
 // Smooth, continuous filtered noise excites a tuned loop. A small
 // periodic force stabilizes the perceived root during slow swells.
-function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive) local(hz,len,i,f,y,x,z,force,blend,drive)(
+function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive,sampleEnv) local(hz,len,i,f,y,x,z,force,blend,drive)(
   pdTick==0 || !life ? (
     hz=base*2^((pdBend+0.01*pd[11]*sin(phase+pdClock*(0.24+0.06*sin(phase))))/12);
     len=min(16380,max(5,srate/hz));
@@ -398,13 +397,13 @@ function pdString(q,buf,base,env,life,phase,feed,loss,sampleDrive) local(hz,len,
   drive=pd[13]*q[7]*q[9]+(1-q[5])*force;
   blend=pdExcSource && pdExcN>1 ? pdExcBlend : 0;
   // Use the loop's loss-dependent injection scale, not a parallel sample voice.
-  x=q[5]*z+env*(drive*(1-blend)+blend*0.25*pdExcGain*q[7]*sampleDrive);
+  x=q[5]*z+env*drive*(1-blend)+sampleEnv*blend*0.25*pdExcGain*q[7]*sampleDrive;
   // Replace a fraction of the reflected wave, keeping the loop dissipative.
   loss>0 ? x+=feed-loss*q[5]*z;
   buf[pdWrite]=x;
   q[10]+=pdHP*(x-q[10]);x-q[10];
 );
-function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss)(
+function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss,sampleEnv)(
   t=p[6];p[6]+=1/srate;
   p[1] ? (
     p[4]=pdEnv(t,pd[1],pd[2],pd[3]);
@@ -424,8 +423,11 @@ function pdPlay(p,b) local(a,e,t,u,v,m,other,feed,loss)(
     feed+=mxSym*other/(1+abs(other));loss+=mxSym;
   );
   pdExcVoice(p);
-  u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss,pdExcL);
-  v=pdString(p+32,b+16384,p[11]*pdRatio,e,p[13],p[12]+2.1,feed,loss,pdExcR);
+  // The recording already has an attack envelope; do not impose the slow
+  // procedural drive ADSR on it. Note release still fades the injected force.
+  sampleEnv=p[1] ? 1 : max(0,1-t/pd[8])^2;
+  u=pdString(p+16,b,p[11],e,p[13],p[12],feed,loss,pdExcL,sampleEnv);
+  v=pdString(p+32,b+16384,p[11]*pdRatio,e,p[13],p[12]+2.1,feed,loss,pdExcR,sampleEnv);
   p[13]+=1;
   m=0.5*(u+v);u=m+pd[12]*(u-m);v=m+pd[12]*(v-m);
   p[14]=a*u;p[15]=a*v;mxNext+=a*m;padL+=p[14];padR+=p[15];
@@ -2350,7 +2352,7 @@ slider2!=0 ? runControlAction();
 // Switching MIDI play off clears held notes, sustain and controller state once.
 routeMidiPrev && !routeMidi ? (panic();pluckNow=0;);
 routeMidiPrev=routeMidi;
-pdSmooth=1-exp(-300/srate);pdHP=1-exp(-125/srate);
+pdSmooth=1-exp(-300/srate);pdHP=1-exp(-125/srate);pdExcHP=exp(-2*$pi*20/srate);
 pdRatio=pd[10]*2^(pd[9]/1200);
 pdColor=1-exp(-2*$pi*(250*40^pd[18])/srate);
 pdLoss=0.24*(1-pd[18]);
