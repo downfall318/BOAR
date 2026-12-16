@@ -43,6 +43,7 @@ Requires a recent REAPER version supporting 256 JSFX parameters. WAV drag-and-dr
 - **Resonating effect:** insert BOAR after an audio source or instrument. Click **Import WAV**, select a bank and analysis mode, then **Import and analyze**. Enable FX to BOAR and BOAR wet in Routing.
 - **Playable instrument:** play MIDI into Strex. Enable MIDI play and Strex direct; enable Strex to BOAR to excite an imported body. New resonator banks start empty.
 - **Sound design:** edit Pitch, Gain and Q, audition individual modes, crossfade the banks and open Matrix to configure coupling.
+- **Manual entry:** click **Manual...** beside the bank buttons. Select A/B, native resonator 1–64, source time range in seconds and Pitch (st), Gain (dB) or Q (octaves). Enter endpoints for Line or two levels, rate and phase for Square, Sine and Triangle. Square adds duty cycle; Triangle adds rise time. Apply writes only the selected lane and interval, at the map's frame resolution.
 - **Validate:** import with Body estimate and choose **Map → Listen** to compare Source WAV, Excitation estimate, Reconstructed WAV and Reconstruction error. The Matrix toolbar toggles fitted coupling.
 
 ## Companion tools
