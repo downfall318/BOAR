@@ -10,7 +10,7 @@ if get(1)>0 and math.abs(R.time_precise()-get(1))<3 then
   return
 end
 -- A JSFX may have queued a request before this action started.
-if get(0)~=1 then put(0,0) end
+if get(0)~=1 and get(0)~=-1 then put(0,0) end
 local _,_,section,command=R.get_action_context()
 R.SetToggleCommandState(section,command,1)
 R.RefreshToolbar2(section,command)
@@ -101,14 +101,14 @@ local function save_excitation(path)
   if not ok or not closed then error(err or closeerr or "WAV write failed") end
 end
 local function choose(op)
-  local wav=op==3 or op==4 or op==5
-  local saving=op==1 or op==4
-  local key=(op==4 or op==5) and "excitation" or wav and "wav" or "preset"
+  local wav=op==3 or op==4 or op==5 or op==6
+  local saving=op==1 or op==4 or op==6
+  local key=op==6 and "neutral" or (op==4 or op==5) and "excitation" or wav and "wav" or "preset"
   local initial=R.GetExtState("StrexPadsFiles",key)
   if initial=="" then
-    initial=op==4 and (R.GetResourcePath().."/excitation.wav") or wav and (R.GetResourcePath().."/Data/BOAR/") or (R.GetResourcePath().."/")
+    initial=op==6 and (R.GetResourcePath().."/excitation-neutral.wav") or op==4 and (R.GetResourcePath().."/excitation.wav") or wav and (R.GetResourcePath().."/Data/BOAR/") or (R.GetResourcePath().."/")
   end
-  local caption=op==1 and "Save BOAR + Strex preset" or op==2 and "Load BOAR + Strex preset" or op==4 and "Save excitation WAV" or op==5 and "Load Strex excitation WAV" or "Choose source WAV"
+  local caption=op==1 and "Save BOAR + Strex preset" or op==2 and "Load BOAR + Strex preset" or op==4 and "Save excitation WAV" or op==5 and "Load Strex excitation WAV" or op==6 and "Save neutral excitation WAV" or "Choose source WAV"
   local filter=wav and "WAV audio|*.wav" or "BOAR + Strex preset|*.strexpads"
   local ok,path
   if not saving then
@@ -121,7 +121,7 @@ local function choose(op)
   end
   if not ok or not path or path=="" then return nil end
   if op==1 and path:sub(-#ext):lower()~=ext then path=path..ext end
-  if op==4 and not path:lower():match("%.wav$") then path=path..".wav" end
+  if (op==4 or op==6) and not path:lower():match("%.wav$") then path=path..".wav" end
   if #path>4095 then error("Path is too long") end
   if wav and not path:lower():match("%.wav$") then error("Choose a WAV file") end
   if saving then
@@ -144,7 +144,7 @@ local function process(op)
     for i,v in ipairs(values) do put(15+i,v) end
   elseif op==3 or op==5 then
     local f=assert(io.open(path,"rb"));f:close()
-  elseif op==4 then save_excitation(path)
+  elseif op==4 or op==6 then save_excitation(path)
   else error("Unknown request") end
   for i=1,#path do put(511+i,path:byte(i)) end
   put(6,#path)
