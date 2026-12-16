@@ -18,6 +18,8 @@ int main(){
   code.insert(pos+7,
     "testDrop ? (strcpy(#droppedPath,\""+wav+"\");pendingDrop=testDrop;testDrop=0;);\n"
     "testExcFile ? (testExcFile=0;strcpy(#pdExcPath,\""+wav+"\");pdExcRequest=4;);\n"
+    "testNeutralExport ? (testNeutralExport=0;pdNeuExportSide=0;pdNeuExportN=diagInfo[];pdNeuExportSR=diagInfo[1];pdNeuExportHop=max(256,ceil(pdNeuExportSR*0.01));pdNeuExportSize=2048;pdNeuExportRows=ceil((pdNeuExportN-1)/pdNeuExportHop)+1;pdNeuExportDone=0;pdNeuExportAt=0;pdNeuExportToken=123;gmem[65538]=123;gmem[65536]=-1;pdNeuExportRun=1;);\n"
+    "testExportProbe ? (testExportProbe=0;testExportEnergy=0;testI=0;loop(2*pdNeuExportN,testExportEnergy+=sqr(gmem[131072+testI]);testI+=1;);testExportState=gmem[65536];gmem[65536]=0;);\n"
     "testProbe ? (testProbe=0;testA=testB=testQA=testQB=testEnergy=testTail=testQStart=testQEnd=0;"
     "testI=0;loop(64,testF=centers[testI];"
     "abs(testF-150)<8 ? (testA=testF;testQA=aq[testI];testQStart=qMap[30*64+testI];testQEnd=qMap[150*64+testI];);"
@@ -77,6 +79,12 @@ int main(){
     var("pdFitUse")=1;block();assert(var("pdFitActive"));
   }
   const bool fitted=var("pdFitValid")!=0;
+  // Neutral export must leave the captured source and accepted fit unchanged.
+  var("testNeutralExport")=1;block();
+  for(int i=0;i<1000&&var("pdNeuExportRun");i++)block();
+  assert(!var("pdNeuExportRun")&&var("pdNeuExportAt")==48000);
+  var("testExportProbe")=1;block();assert(var("testExportState")==1&&var("testExportEnergy")>0);
+  assert(var("pdExcSource")==1&&var("pdExcN")==48000&&(var("pdFitValid")!=0)==fitted);
   auto midi=[&](int status,int key,int vel){
     uint8_t d[]={uint8_t(status),uint8_t(key),uint8_t(vel)};
     ysfx_midi_event_t e={0,0,3,d};assert(ysfx_send_midi(f,&e));
@@ -123,5 +131,24 @@ int main(){
   assert(var("pdExcModel")==1&&var("pdExcN")==48000);
   for(int i=0;i<1000&&var("pdRemDone")<var("pdRemRows");i++)block();
   assert(var("pdRemDone")==var("pdRemRows")&&std::abs(feature(5,1,4)-150)<20);
+  // Neutral broadband and MIDI-cycle modes keep envelope time independent
+  // of pitch. The latter regenerates a fundamental from the played note.
+  auto read=[&](int addr){double x=0;ysfx_read_vmem(f,addr,&x,1);return x;};
+  double cyc=read(int(var("pdCycMap"))+24*5);
+  assert(cyc>0.0001);
+  var("pdExcModel")=2;var("pdExcTrack")=1;var("pdExcRate")=1;
+  midi(144,72,100);double noisePower=0;
+  for(int i=0;i<30;i++){block();noisePower+=std::pow(var("pdNeuL"),2);}
+  assert(noisePower>1e-8&&std::abs(cursor(0)-30*256)<1);
+  midi(176,120,0);block();
+  var("pdExcModel")=3;midi(144,69,100);block();
+  assert(std::abs(cursor(0)-256)<1);
+  double phase=read(int(var("pv"))+55);
+  double expected=std::fmod(256*2*3.141592653589793*440/48000,2*3.141592653589793);
+  assert(std::abs(phase-expected)<.001);
+  midi(176,120,0);block();var("pdExcModel")=4;
+  auto hybridState=ysfx_save_state(f);assert(hybridState);ysfx_free(f);f=make();
+  assert(ysfx_load_state(f,hybridState));ysfx_state_free(hybridState);block();
+  assert(var("pdExcModel")==4);
   ysfx_free(f);ysfx_config_free(c);std::remove(tmp);puts("PASS");
 }
