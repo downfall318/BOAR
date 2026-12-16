@@ -62,6 +62,21 @@ int main(){
   // Capture inverse excitation from A, independent of transient analysis audio.
   var("pdExcRequest")=2;block();
   assert(var("pdExcSource")==1&&var("pdExcN")==48000&&var("pdExcPeak")>0);
+  // Fit must operate on matching source, excitation and forward body render.
+  var("pdFitAuto")=0;var("pdFitNote")=57;var("pdFitRequest")=1;block();
+  assert(var("pdFitRun")>0);
+  for(int i=0;i<1000&&var("pdFitRun");i++)block();
+  assert(!var("pdFitRun")&&var("pdFitBins")>7);
+  assert(var("pdFitStatus")==2||var("pdFitStatus")==-4);
+  if(var("pdFitValid")){
+    assert(var("pdFitAfter")<var("pdFitBefore"));
+    assert(var("pdFitT60")>=.05&&var("pdFitT60")<=8);
+    assert(var("pdFitDisp")>=0&&var("pdFitDisp")<=.7);
+    assert(std::abs(var("pdFitTune"))<=40&&var("pdFitBridge")<=.08);
+    var("pdFitUse")=0;block();assert(!var("pdFitActive"));
+    var("pdFitUse")=1;block();assert(var("pdFitActive"));
+  }
+  const bool fitted=var("pdFitValid")!=0;
   auto midi=[&](int status,int key,int vel){
     uint8_t d[]={uint8_t(status),uint8_t(key),uint8_t(vel)};
     ysfx_midi_event_t e={0,0,3,d};assert(ysfx_send_midi(f,&e));
@@ -77,9 +92,12 @@ int main(){
   auto excState=ysfx_save_state(f);assert(excState);ysfx_free(f);f=make();
   assert(ysfx_load_state(f,excState));ysfx_state_free(excState);block();
   assert(var("pdExcSource")==1&&var("pdExcN")==48000);
+  assert((var("pdFitValid")!=0)==fitted);
+  if(fitted)assert(var("pdFitUse")&&var("pdFitActive"));
   var("pdExcRequest")=1;block();assert(var("pdExcSource")==0);
   var("pdExcRequest")=2;block();assert(var("pdExcSource")==1); // restore saved snapshot
   var("testExcFile")=1;block();assert(var("pdExcSource")==3&&var("pdExcN")==48000);
+  assert(!var("pdFitValid")&&!var("pdFitUse"));
   var("pdExcMode")=2;midi(144,60,100);
   for(int i=0;i<220;i++)block();
   assert(cursor(0)<var("pdExcN")&&cursor(0)>0);
