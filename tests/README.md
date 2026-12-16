@@ -18,6 +18,8 @@ python tests/fixture.py
 /tmp/extraction
 python tests/fft_fixture.py
 /tmp/fft
+python tests/pole_reference.py
+python tests/dual_pole_reference.py
 lua tests/add_envelope.lua
 ```
 
