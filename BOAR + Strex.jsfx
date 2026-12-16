@@ -1,6 +1,6 @@
 desc:BOAR + Strex (FFT)
 // Integrated bridge edition | MIT | Copyright (c) 2026 downfall318
-// v3.5.0 FFT time-varying resonance coupling | MIT | downfall318/BOAR
+// v3.5.1 FFT fitted coupling visibility | MIT | downfall318/BOAR
 options:maxmem=16777216
 options:gmem=BOAR_Excitation_v1
 import shared/excitation.jsfx-inc
@@ -3209,14 +3209,18 @@ slider38 ? (
 );
 mxOpen ? (
   // One selected source, one entire destination bank. Existing symmetric keys are unchanged.
+  // Keep the fitted-coupling switch in the first, always visible position.
+  button(10,38,174,acEnabled ? "Fitted coupling: On" : "Fitted coupling: Off",acEnabled) ? (
+    acEnabled=!acEnabled;sliderchange(-1);gpress=0;
+  );
   mxName(#mxSource,mxSource);sprintf(#mxSelect,"Source: %s",#mxSource);
-  button(10,38,215,#mxSelect,mxPick) ? (mxPick=!mxPick;mxConfirm=0;);
-  ink(0.43,0.65,0.61);dropdownChevron(210,49);
-  button(230,38,43,"A",mxSource<64) ? mxSource=mxSource%64;
-  button(273,38,43,"B",mxSource>=64) ? mxSource=64+mxSource%64;
-  ink(0.86,0.88,0.88);label(326,42,"To:");
-  button(358,38,66,"Bank A",!mxTarget) ? (mxTarget=0;mxPick=0;);
-  button(424,38,66,"Bank B",mxTarget) ? (mxTarget=1;mxPick=0;);
+  button(186,38,138,#mxSelect,mxPick) ? (mxPick=!mxPick;mxConfirm=0;);
+  ink(0.43,0.65,0.61);dropdownChevron(309,49);
+  button(326,38,35,"A",mxSource<64) ? mxSource=mxSource%64;
+  button(361,38,35,"B",mxSource>=64) ? mxSource=64+mxSource%64;
+  ink(0.86,0.88,0.88);label(402,42,"To:");
+  button(432,38,66,"Bank A",!mxTarget) ? (mxTarget=0;mxPick=0;);
+  button(498,38,66,"Bank B",mxTarget) ? (mxTarget=1;mxPick=0;);
   strip(401,520,122,285,"Bridge return",mxCfg,0,1);
   strip(402,520,151,285,"Sympathetic",mxCfg+1,0,1);
   strip(403,520,180,285,"Matrix amount",mxCfg+2,0,1);
@@ -3234,7 +3238,7 @@ mxOpen ? (
     );
     mxI+=1;
   );
-  ink(0.44,0.68,0.63);label(520,43,mxPick ? "Choose a source resonator" : "Coupling from selected source");
+  ink(0.44,0.68,0.63);label(575,43,"FFT v3.5.1");
   ink(0.69,0.74,0.76);label(520,70,"Choose a source, then set its links.");
   label(520,90,"Destination bank is independent.");
   ink(0.55,0.75,0.69);label(520,216,#mxRead);
@@ -3242,7 +3246,12 @@ mxOpen ? (
   label(520,238,#mxStatus);
   ink(0.86,0.88,0.88);label(520,264,"Drag vertically. Shift for fine control.");
   label(520,284,"Right-click to remove a link.");
-  button(520,298,220,acEnabled ? "Fitted coupling: On" : "Fitted coupling: Off",acEnabled) ? (acEnabled=!acEnabled;sliderchange(-1););
+  mxAutoMeta=acMeta+acMetaStride*floor(mxSource/64);
+  ink(0.55,0.75,0.69);
+  mxAutoMeta[1]>0 ? (
+    sprintf(#mxFitStatus,"Fitted: %d moving keys / %d trials kept",mxAutoMeta[1],mxAutoMeta[3]);
+    label(520,304,#mxFitStatus);
+  ) : label(520,304,"No fitted coupling in source bank");
   button(520,337,135,mxConfirm ? "Confirm clear" : "Clear links",mxConfirm) ? (
     mxConfirm ? (mxCfg[3]=0;sliderchange(-1););
     mxConfirm=!mxConfirm;
@@ -3943,7 +3952,7 @@ importOpen ? (
   ink(0.13,0.16,0.19);uiRect(ix,iy,iw,ih);
   ink(0.45,0.68,0.63);uiRect(ix,iy,iw,2);
   ink(0.86,0.88,0.88);label(ix+14,iy+12,"Import WAV");
-  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.5.0");
+  ink(0.52,0.60,0.62);label(ix+iw-146,iy+13,"FFT v3.5.1");
   button(ix+iw-35,iy+5,29,"X",0) ? (importOpen=0;gpress=0;);
   ink(0.78,0.81,0.82);label(ix+14,iy+43,"Source");
   pfBasename(#impFile,#pdWav);
