@@ -51,7 +51,7 @@ end
 r.Undo_BeginBlock()
 local created=false
 if not bank then
-  bank=r.TrackFX_AddByName(track,"JS: BOAR + Strex",false,-1)
+  bank=r.TrackFX_AddByName(track,"JS: BOAR + Strex (FFT)",false,-1)
   created=bank>=0
 end
 if bank<0 then
