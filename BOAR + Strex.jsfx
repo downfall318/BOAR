@@ -464,6 +464,8 @@ qMap=10485760;qWork=11010048;anMeta=10070000;diagMeta=10070400;diagTempMeta=1007
 // Each diagnostic bank holds 262144 stereo source + stereo projection frames.
 diagStore=11272192;diagWork=13369344;diagWeight=13893632;diagCap=262144;
 diagInfo=10071200;diagN=0;diagAt=0;
+// Rank-two pencil scratch: 64 projected stereo observations, per-output split records.
+pencilObs=10072000;pencilSplit=10073000;
 function resetcurve() local(j)(
   j=0;loop(257,curve[j]=1-abs(j/128-1);j+=1;);
 );
@@ -574,7 +576,7 @@ function startanalysis(handle) local(ch,sr,n)(
         work=active==mapA ? mapB : mapA;
         anSlots=anMode==0 ? 48 : anMode==2 ? 0 : 64;
         memset(work,0,1310720);memset(anTrack,0,64*24);
-        memset(anPrev,0,3*16385);memset(aqWork,0,64);memset(diagTempMeta,0,256);
+        memset(anPrev,0,3*16385);memset(aqWork,0,64);memset(diagTempMeta,0,256);memset(pencilSplit,0,64*12);
         row=0;highest=0;anStage=0;busy=1;status=0;
       );
     );
@@ -708,6 +710,8 @@ function anAssign(j,k) local(t,c,p,gap,prev,old,dt,a,fall,run,z,oldf,olda)(
   t[]=1;t[1]=row;t[2]=c[1];t[3]=c[];
   t[5]+=1;t[6]+=sqr(c[]);t[7]+=c[]*log(c[2]);t[8]+=c[];
   t[9]+=min(10,c[3]);p[]=c[1];p[1]=c[];p[4]=c[2];
+  c[]>t[16] ? (t[16]=c[];t[17]=row;t[19]=c[1];);
+  t[18]+=c[]*log(c[1]);
   c[]=0;anMatch[j]=1;
 );
 function anTrackRow() local(i,j,k,t,c,d,best,slot,gap,pred,pass,chosen,top,b,idx,p)(
@@ -795,23 +799,145 @@ function anPrepareFinish() local(i,j,t,score,q,total,kept,k,best,slot,energy,bro
       diagTempMeta[4*i+2]=t[6];diagTempMeta[4*i+3]=broad ? 0 : t[9]/max(1,t[5]);
     );i+=1;
   );
-  row=0;highest=0;memset(accum,0,128);pencilSlot=0;pencilReady=0;anStage=5;
+  row=0;highest=0;memset(accum,0,128);pencilSlot=0;pencilReady=0;pencilSplits=0;anStage=5;
 );
-// FFT-seeded rank-one complex pencil. Project the raw recording onto
+// FFT-seeded rank-one or rank-two complex pencil. Project the raw recording onto
 // a fixed narrowband carrier, then fit z[k+1] = pole*z[k] jointly in L/R.
 // Only run on stable falling intervals; reject noisy or nonstationary fits.
 // Incremental: one short projection per processing block.
+// Fit the order-two recurrence y2=a*y1+b*y0 using the complex
+// Hermitian normal equations, then take the eigenvalues of its companion
+// matrix. Unlike a full SVD pencil, this is a bounded rank-two LS estimator.
+function pencilRankTwo() local(n,ch,p,u,v,xr,xi,yr,yi,zr,zi,g11,g22,gr,gi,h1r,h1i,h2r,h2i,
+  det,ar,ai,br,bi,dr,di,ds,rr,ri,r1,i1,r2,i2,m1,m2,dt,f1,f2,d1,d2,q1,q2,
+  err,e1,e2,pr,pi,vr,vi,wr,wi,j,t,other,slot,center,tol,fitStart,fitEnd,
+  c1r,c1i,c2r,c2i,power1,power2,nr,ni,lr,li,s1,s2,cr,ci,hr,hi,det2,
+  b1r,b1i,b2r,b2i,base,low,high)(
+  pencilCount>=12 ? (
+    g11=g22=gr=gi=h1r=h1i=h2r=h2i=e1=e2=0;n=2;
+    loop(pencilCount-2,
+      ch=0;loop(2,
+        p=pencilObs+4*n+2*ch;u=p-4;v=p-8;
+        xr=v[];xi=v[1];yr=u[];yi=u[1];zr=p[];zi=p[1];
+        g11+=yr*yr+yi*yi;g22+=xr*xr+xi*xi;
+        gr+=yr*xr+yi*xi;gi+=yr*xi-yi*xr;
+        h1r+=yr*zr+yi*zi;h1i+=yr*zi-yi*zr;
+        h2r+=xr*zr+xi*zi;h2i+=xr*zi-xi*zr;
+        e1+=sqr(zr-pencilRe/max(0.000000001,pencilDen)*yr+pencilIm/max(0.000000001,pencilDen)*yi)
+           +sqr(zi-pencilRe/max(0.000000001,pencilDen)*yi-pencilIm/max(0.000000001,pencilDen)*yr);
+        e2+=zr*zr+zi*zi;ch+=1;
+      );n+=1;
+    );
+    det=g11*g22-gr*gr-gi*gi;
+    det>0.000001*g11*g22 && e2>0.000000001 && e1/e2>0.00000001 ? (
+      ar=(g22*h1r-gr*h2r+gi*h2i)/det;ai=(g22*h1i-gr*h2i-gi*h2r)/det;
+      br=(g11*h2r-gr*h1r-gi*h1i)/det;bi=(g11*h2i-gr*h1i+gi*h1r)/det;
+      // Solve lambda^2-a*lambda-b=0 using the complex square root.
+      dr=ar*ar-ai*ai+4*br;di=2*ar*ai+4*bi;ds=sqrt(dr*dr+di*di);
+      rr=sqrt(max(0,(ds+dr)*0.5));ri=(di<0 ? -1 : 1)*sqrt(max(0,(ds-dr)*0.5));
+      r1=(ar+rr)*0.5;i1=(ai+ri)*0.5;r2=(ar-rr)*0.5;i2=(ai-ri)*0.5;
+      m1=sqrt(r1*r1+i1*i1);m2=sqrt(r2*r2+i2*i2);dt=pencilStep/rate_in;
+      f1=pencilF+atan2(i1,r1)/(2*$pi*dt);f2=pencilF+atan2(i2,r2)/(2*$pi*dt);
+      d1=-log(max(0.000000001,m1))/dt;d2=-log(max(0.000000001,m2))/dt;
+      q1=$pi*f1/max(0.000001,d1);q2=$pi*f2/max(0.000001,d2);
+      tol=min(rate_in/pencilWin*0.8,0.065*pencilF);
+      // Two distinct, nearby, stable damped poles, not a noise root or a
+      // harmonic far outside the narrowband projection.
+      m1<0.9998 && m2<0.9998 && q1>=1 && q1<=1200 && q2>=1 && q2<=1200 &&
+      f1>0 && f2>0 && abs(f1-pencilF)<tol && abs(f2-pencilF)<tol &&
+      abs(f1-f2)>max(0.5,0.001*pencilF) ? (
+        err=0;n=2;loop(pencilCount-2,
+          ch=0;loop(2,
+            p=pencilObs+4*n+2*ch;u=p-4;v=p-8;
+            pr=ar*u[]-ai*u[1]+br*v[]-bi*v[1];
+            pi=ar*u[1]+ai*u[]+br*v[1]+bi*v[];
+            err+=sqr(p[]-pr)+sqr(p[1]-pi);ch+=1;
+          );n+=1;
+        );
+        err<0.15*e1 && err/e2<0.005 ? (
+          // Fit complex amplitudes for both poles over the full observation
+          // interval (stereo jointly ranked, amplitudes independently fitted).
+          s1=s2=cr=ci=0;vr=wr=1;vi=wi=0;n=0;
+          loop(pencilCount,
+            s1+=vr*vr+vi*vi;s2+=wr*wr+wi*wi;
+            cr+=vr*wr+vi*wi;ci+=vr*wi-vi*wr;
+            nr=vr*r1-vi*i1;vi=vr*i1+vi*r1;vr=nr;
+            nr=wr*r2-wi*i2;wi=wr*i2+wi*r2;wr=nr;n+=1;
+          );
+          det2=s1*s2-cr*cr-ci*ci;power1=power2=0;
+          det2>0.00001*s1*s2 ? (
+            ch=0;loop(2,
+              b1r=b1i=b2r=b2i=0;vr=wr=1;vi=wi=0;n=0;
+              loop(pencilCount,
+                p=pencilObs+4*n+2*ch;
+                b1r+=vr*p[]+vi*p[1];b1i+=vr*p[1]-vi*p[];
+                b2r+=wr*p[]+wi*p[1];b2i+=wr*p[1]-wi*p[];
+                nr=vr*r1-vi*i1;vi=vr*i1+vi*r1;vr=nr;
+                nr=wr*r2-wi*i2;wi=wr*i2+wi*r2;wr=nr;n+=1;
+              );
+              c1r=(s2*b1r-cr*b2r+ci*b2i)/det2;c1i=(s2*b1i-cr*b2i-ci*b2r)/det2;
+              c2r=(s1*b2r-cr*b1r-ci*b1i)/det2;c2i=(s1*b2i-cr*b1i+ci*b1r)/det2;
+              power1+=c1r*c1r+c1i*c1i;power2+=c2r*c2r+c2i*c2i;ch+=1;
+            );
+            // Correct for the projection window's attenuation at each offset.
+            // Bounded correction prevents edge-of-band noise amplification.
+            power1*=1+sqr((f1-pencilF)*pencilWin/rate_in);
+            power2*=1+sqr((f2-pencilF)*pencilWin/rate_in);
+            min(power1,power2)>0.025*max(power1,power2) ? (
+              // Do not duplicate already tracked neighboring resonances.
+              other=0;slot=-1;j=0;loop(64,
+                j!=pencilSlot && anRank[j]>=0 ? (
+                  t=anTrack+24*anRank[j];
+                  diagTempMeta[4*j]!=3 && t[8]>0 ? (
+                    center=exp(t[18]/t[8]);
+                    (abs(center-f1)<max(0.75,abs(f1-f2)*0.25) ||
+                     abs(center-f2)<max(0.75,abs(f1-f2)*0.25)) ? other=1;
+                  );
+                ) : anRank[j]<0 && slot<0 ? slot=j;
+                j+=1;
+              );
+              !other && slot>=0 ? (
+                // Keep the stronger component in the original slot. The
+                // additional slot shares its source track only in the fit region.
+                power2>power1 ? (
+                  base=f1;f1=f2;f2=base;base=q1;q1=q2;q2=base;
+                  base=d1;d1=d2;d2=base;base=power1;power1=power2;power2=base;
+                );
+                p=pencilSplit+12*pencilSlot;
+                p[]=1;p[1]=f1;p[2]=f2;p[3]=d1;p[4]=d2;p[5]=power1;p[6]=power2;
+                p[7]=pencilFirst/rate_in;p[8]=pencilEnd/rate_in;p[9]=pencilF;p[10]=slot+1;
+                memcpy(pencilSplit+12*slot,p,12);pencilSplit[12*slot]=-1;
+                anRank[slot]=anRank[pencilSlot];anMatch[pencilSlot]=q1;anMatch[slot]=q2;
+                diagTempMeta[4*pencilSlot]=diagTempMeta[4*slot]=6;
+                diagTempMeta[4*slot+1]=diagTempMeta[4*pencilSlot+1];
+                diagTempMeta[4*slot+2]=diagTempMeta[4*pencilSlot+2]*power2/(power1+power2);
+                diagTempMeta[4*pencilSlot+2]*=power1/(power1+power2);
+                diagTempMeta[4*slot+3]=diagTempMeta[4*pencilSlot+3]=1-err/max(0.000000001,e1);
+                pencilSplits+=1;
+              );
+            );
+          );
+        );
+      );
+    );
+  );
+);
 function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,b,
   energy,err,mag,decay,hz,q,base,coh,den)(
   pencilSlot>=64 ? (anStage=1;row=0;) : (
     j=anRank[pencilSlot];
     !pencilReady ? (
-      j>=0 && diagTempMeta[4*pencilSlot]==2 ? (
-        t=anTrack+24*j;f=t[14];
+      j>=0 && (diagTempMeta[4*pencilSlot]==2 || (diagTempMeta[4*pencilSlot]==1 && anTrack[24*j+5]>=12)) ? (
+        t=anTrack+24*j;f=t[13]>0 ? t[14] : t[19];
         pencilF=f;pencilStep=max(1,min(hop,floor(rate_in*0.008)));
         pencilWin=2*floor(clamp(6*rate_in/f,rate_in*0.012,rate_in*0.06)/2);
-        pencilEnd=t[15]*hop;
-        pencilFirst=max(pencilWin/2,pencilEnd-min(t[13]*hop,32*pencilStep));
+        t[13]>0 ? (
+          pencilEnd=t[15]*hop;
+          pencilFirst=max(pencilWin/2,pencilEnd-min(t[13]*hop,48*pencilStep));
+        ) : (
+          pencilFirst=max(pencilWin/2,t[17]*hop+pencilWin/2);
+          pencilEnd=pencilFirst+48*pencilStep;
+        );
         pencilEnd=min(samples-1-pencilWin/2,pencilEnd);
         pencilAt=pencilFirst;
         pencilReady=pencilEnd-pencilFirst>=7*pencilStep;
@@ -838,6 +964,7 @@ function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,
         pencilDen+=sqr(pencilOldL)+sqr(pencilOldLI)+sqr(pencilOldR)+sqr(pencilOldRI);
         pencilEnergy+=lr*lr+li*li+rr*rr+ri*ri;
       );
+      p=pencilObs+4*pencilCount;p[]=lr;p[1]=li;p[2]=rr;p[3]=ri;
       pencilOldL=lr;pencilOldLI=li;pencilOldR=rr;pencilOldRI=ri;
       pencilCount+=1;pencilAt+=pencilStep;
       pencilAt>pencilEnd ? (
@@ -854,6 +981,7 @@ function pencilNext() local(j,t,p,f,dt,span,n,i,w,x,y,cr,ci,cs,sn,rr,ri,lr,li,a,
           diagTempMeta[4*pencilSlot]=5;
           diagTempMeta[4*pencilSlot+3]=coh;
         );
+        pencilRankTwo();
         pencilReady=0;pencilSlot+=1;
       );
     );
@@ -948,7 +1076,7 @@ function publishAnalysis()(
     status=shortened ? 2 : 1;
   ) : status=-2;
 );
-function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind)(
+function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind,split,t,g,a1,a2,share,blend,elapsedFit)(
   anStage==0 ? (
     memset(anCand,0,256);memset(anBroad,0,48);
     anSpectrum(0);anSpectrum(1);anSpectrum(2);anTrackRow();
@@ -958,8 +1086,26 @@ function analyze() local(i,j,p,q,e,src,bq,localQ,prevQ,kind)(
     loop(64,
       j=anRank[i];bq=anMatch[i];localQ=bq;
       j>=0 ? (
-        src=anRow+5*j;q=p+5*i;memcpy(q,src,5);e+=sqr(q[1]);
+        src=anRow+5*j;q=p+5*i;memcpy(q,src,5);
         kind=diagTempMeta[4*i];
+        kind==6 ? (
+          split=pencilSplit+12*i;t=row*hop/rate_in;
+          // Only apply a split locally where the original tracked frequency
+          // still agrees with the fitted carrier. Fade the second mode in/out.
+          g=clamp(min((t-split[7]+0.04)/0.04,(split[8]+0.04-t)/0.04),0,1);
+          !(q[]>0 && abs(log(max(0.000001,q[])/split[9]))<0.045) ? g=0;
+          elapsedFit=clamp(t-split[7],-0.04,split[8]-split[7]+0.04);
+          a1=split[5]*exp(clamp(-2*split[3]*elapsedFit,-80,80));
+          a2=split[6]*exp(clamp(-2*split[4]*elapsedFit,-80,80));
+          share=a2/max(0.000000000000000000000000000001,a1+a2);
+          split[]>0 ? (
+            q[]=q[]+(split[1]-q[])*g;q[1]*=sqrt(max(0,1-g*share));
+          ) : (
+            q[]=split[2];q[1]*=sqrt(g*share);
+            q[1]<=0.000001 ? q[]=0;
+          );
+        );
+        e+=sqr(q[1]);
         kind==1 && src[4]>0 ? localQ=bq*(clamp(src[4]/bq,0.25,4)^0.5);
         kind==2 && src[3]>0 ? localQ=clamp(src[3],bq*0.25,bq*4);
         kind==5 && src[3]>0 ? localQ=bq*clamp(src[3]/max(1,aqWork[j]),0.5,2)^0.5;
@@ -2705,7 +2851,7 @@ lane==8 ? (
     sprintf(#analysisInfo,"%s%02d  %.1f Hz  Q %.1f / %.1f  T60 %.0f ms  %s  coverage %.0f%%",
       editB ? "B" : "A",gtrack+1,centers[64*editB+gtrack],gbaseQ,gmeasQ,
       1000*6.907755*gmeasQ/($pi*max(1,centers[64*editB+gtrack])),
-      gmeta[]==5 ? "Pole fit" : gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
+      gmeta[]==6 ? "Dual pole" : gmeta[]==5 ? "Pole fit" : gmeta[]==2 ? "Decay" : gmeta[]==1 ? "Width" : gmeta[]==3 ? "Broad" : "Nominal",100*gmeta[1]);
     
   ) : strcpy(#analysisInfo,"Source tracks / click a line to select a mode");
   diagInfo[4*editB]>0 ? (
