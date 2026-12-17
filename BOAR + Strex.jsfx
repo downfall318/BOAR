@@ -291,6 +291,14 @@ function pdPreset(n)(
   pd[17]=2;pd[18]=0.6;pd[19]=0.10;pd[20]=0.42;
   n==1 ? (pd[1]=2.8;pd[4]=8;pd[9]=-5;pd[10]=1.5;pd[11]=6;pd[13]=0.72;pd[15]=0.55;pd[16]=12;pd[18]=0.36;pd[19]=0.075;pd[20]=0.58;);
   n==2 ? (pd[1]=0.35;pd[4]=3;pd[5]=0.1;pd[9]=4;pd[10]=2;pd[11]=1;pd[13]=0.85;pd[14]=0.3;pd[16]=5;pd[18]=0.8;pd[19]=0.12;pd[20]=0.76;);
+  // Factory ID 15 leaves all twelve legacy slot IDs (3..14) intact.
+  n==15 ? (
+    pd[1]=0.01;pd[2]=0.01;pd[3]=1;pd[4]=0.35;
+    pd[5]=0.01;pd[6]=0.025;pd[7]=0;pd[8]=0.05;
+    pd[9]=0;pd[10]=1;pd[11]=0;pd[12]=0.4;
+    pd[13]=1;pd[14]=0.45;pd[15]=0.25;pd[16]=1;
+    pd[17]=2;pd[18]=0.78;pd[19]=0.35;pd[20]=0.25;
+  );
 );
 !pdReady ? (pdPreset(0);pdReady=1;);
 function sx_silence()(
@@ -2925,6 +2933,7 @@ function pfPoll() local(base,state,i)(
 );
 function padName(which,dst) local(rec,k)(
   which<0 ? strcpy(dst,strlen(#pdFileName) ? #pdFileName : "Custom") :
+  which==15 ? strcpy(dst,"Plucked string") :
   which<3 ? strcpy(dst,which==0 ? "Air choir" : which==1 ? "Fifth cloud" : "Glass tide") : (
     rec=pdSlots+(which-3)*48;
     rec[] ? (
@@ -2935,7 +2944,7 @@ function padName(which,dst) local(rec,k)(
 );
 function padRecall(n) local(rec)(
   rec=pdSlots+(n-3)*48;
-  n<3 ? (pdPreset(n);pdSelected=n;sliderchange(-1);) :
+  n<3 || n==15 ? (pdPreset(n);pdSelected=n;slider64=n==15 ? 0 : 48;sliderchange(slider64);sliderchange(-1);) :
     rec[] ? (
       memcpy(mxCfg,mxCfg+(n-2)*mxStride,mxStride);
       memcpy(pd+1,rec+1,20);slider64=rec[21];sliderchange(slider64);
@@ -3153,8 +3162,8 @@ pdTop=max(380,uiH-156);
 pdMenu && (gpress || gright) ? (
   gpress && hit(70,pdTop-pdMenuCount*22,328,pdMenuCount*22) ? (
     pdChoice=floor((uiMouseY-pdTop+pdMenuCount*22)/22);
-    pdChoice<3 ? padRecall(pdChoice) : (
-      pdMenuIndex=3;pdLegacy=3;
+    pdChoice<4 ? padRecall(pdChoice==3 ? 15 : pdChoice) : (
+      pdMenuIndex=4;pdLegacy=3;
       while(pdLegacy<15 && pdMenuIndex<=pdChoice)(
         pdSlots[48*(pdLegacy-3)] ? (
           pdMenuIndex==pdChoice ? padRecall(pdLegacy);
@@ -3760,7 +3769,7 @@ ink(0.54,0.75,0.68);label(10,sxY+6,"STREX");
 padName(pdSelected,#pdLabel);
 sprintf(#pdTitle,"%.19s",#pdLabel);
 button(70,sxY+2,178,#pdTitle,pdMenu) ? (
-  pdMenuCount=3;pdLegacy=0;loop(12,pdSlots[48*pdLegacy] ? pdMenuCount+=1;pdLegacy+=1;);
+  pdMenuCount=4;pdLegacy=0;loop(12,pdSlots[48*pdLegacy] ? pdMenuCount+=1;pdLegacy+=1;);
   pdMenu=1;pointFocus=0;
 );
 ink(0.43,0.65,0.61);dropdownChevron(233,sxY+13);
@@ -3840,18 +3849,19 @@ pageOpen ? (
 );
 pdMenu ? (
   ink(0.14,0.17,0.20);uiRect(70,sxY-pdMenuCount*22,328,pdMenuCount*22);
-  pdItem=0;pdMenuIndex=0;loop(15,
-    pdItem<3 || pdSlots[48*(pdItem-3)] ? (
+  pdRow=0;pdMenuIndex=0;loop(16,
+    pdItem=pdRow<3 ? pdRow : pdRow==3 ? 15 : pdRow-1;
+    pdItem<3 || pdItem==15 || pdSlots[48*(pdItem-3)] ? (
       pdY=sxY-pdMenuCount*22+22*pdMenuIndex;
       padName(pdItem,#pdLabel);
-      sprintf(#pdTitle,"%s   %s",pdItem<3 ? "Factory" : "Legacy",#pdLabel);
+      sprintf(#pdTitle,"%s   %s",pdItem<3 || pdItem==15 ? "Factory" : "Legacy",#pdLabel);
       ink(0.86,0.88,0.88);
       pdItem==pdSelected ? label(77,pdY+4,"*");
       label(94,pdY+4,#pdTitle);
       hit(70,pdY,328,22) ? uiRect(94,pdY+21,290,1);
       pdMenuIndex+=1;
     );
-    pdItem+=1;
+    pdRow+=1;
   );
 );
 // Draw the upper panel in window coordinates, independently of the resonator editor.
