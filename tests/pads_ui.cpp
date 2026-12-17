@@ -23,16 +23,20 @@ int main(){
    v("mouse_x")=x;v("mouse_y")=y;v("mouse_cap")=1;run(1);v("mouse_cap")=0;run(1);
  };
  auto get=[&](int i){double n;ysfx_read_vmem(f,int(v("pd"))+i,&n,1);return n;};
- click(200,390);click(110,347);assert(get(10)==1.5);
+ click(200,390);click(110,325);assert(get(10)==1.5);
+ click(170,390);click(135,369);
+ assert(v("pdSelected")==15&&get(7)==0&&get(10)==1&&get(11)==0);
+ assert(ysfx_slider_get_value(f,63)==0);
+ click(170,390);click(135,325);assert(get(10)==1.5);
  auto state=ysfx_save_state(f);assert(state);
- click(170,390);click(135,369);assert(get(10)==2);
+ click(170,390);click(135,347);assert(get(10)==2);
  ysfx_free(f);f=ysfx_new(c);
  assert(ysfx_load_file(f,"pads-ui.jsfx",0)&&ysfx_compile(f,0));
  ysfx_set_sample_rate(f,48000);ysfx_init(f);
  assert(ysfx_load_state(f,state));ysfx_state_free(state);run(1);assert(get(10)==1.5);
- click(170,390);click(135,369);assert(get(10)==2);
- click(170,390);click(135,347);assert(get(10)==1.5);
- click(170,390);click(135,369);click(640,390);assert(v("pdPage")==1);
+ click(170,390);click(135,347);assert(get(10)==2);
+ click(170,390);click(135,325);assert(get(10)==1.5);
+ click(170,390);click(135,347);click(640,390);assert(v("pdPage")==1);
  // Start on a silent slot. Drawing must activate it without a WAV.
  click(610,510);
  uint8_t play[]={144,57,112};ysfx_midi_event_t start={0,31,3,play};
